@@ -9,6 +9,7 @@ Format : une entrée par phase livrée, des changements les plus récents aux pl
 - **Corrections** : modifier un brouillon de facture (client ou fournisseur) créé depuis une commande ne perd plus son lien avec les lignes de la commande (quantités facturées conservées).
 - Rapports à l'écran : montants, quantités, dates et numéros de pièce ne sont plus coupés sur plusieurs lignes.
 - Migration `customer_invoice_tracking` (colonnes facultatives).
+- **Vercel : seule la branche `main` est déployée automatiquement** (`vercel.json`, `git.deploymentEnabled`). Les branches de travail n'ont pas de base de données « Preview » : leurs déploiements échouaient systématiquement à l'étape des migrations.
 
 ## RH : liaison avec la paie, alertes, rapports (2026-11)
 - **Liaison RH → paie, désactivée par défaut** (Paie › Éléments RH) : permissions non rémunérées, absences marquées « retenue sur salaire », heures supplémentaires (taux affecté, heures de référence à fixer), retenue mensuelle des avances. Aperçu avant validation ; consommation enregistrée seulement à la validation de la campagne, défaite à son annulation ; jamais de double paiement ni de double déduction. Les arrêts maladie ne sont jamais retenus.
