@@ -29,7 +29,9 @@ export interface EditorInitial {
   quoteKind?: "QUOTE" | "PROFORMA";
   /** N° de la facture du fournisseur (factures fournisseur). */
   reference?: string;
-  /** Factures fournisseur : date de réception de la facture et période facturée (AAAA-MM). */
+  /** Commandes clients : n° du bon de commande du client et du BC global. Factures clients : n° de BC client, date de réception, période (AAAA-MM). */
+  customerRef?: string;
+  customerGlobalRef?: string;
   receivedDate?: string;
   servicePeriod?: string;
   branchId?: string;
@@ -56,7 +58,7 @@ export function DocumentEditor({ kind, id, initial, customers, products, taxes, 
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState({ customerId: initial.customerId, date: initial.date, secondDate: initial.secondDate, notes: initial.notes, terms: initial.terms, warehouseId: initial.warehouseId ?? "", quoteKind: initial.quoteKind ?? "QUOTE", reference: initial.reference ?? "", receivedDate: initial.receivedDate ?? "", servicePeriod: initial.servicePeriod ?? "", branchId: initial.branchId ?? "", costCenterId: initial.costCenterId ?? "", projectId: initial.projectId ?? "" });
+  const [f, setF] = useState({ customerId: initial.customerId, date: initial.date, secondDate: initial.secondDate, notes: initial.notes, terms: initial.terms, warehouseId: initial.warehouseId ?? "", quoteKind: initial.quoteKind ?? "QUOTE", reference: initial.reference ?? "", branchId: initial.branchId ?? "", costCenterId: initial.costCenterId ?? "", projectId: initial.projectId ?? "" });
   const buying = PURCHASE_KINDS.includes(kind);
   const defaultTax = taxes.find((t) => t.isDefault)?.id ?? "";
   const blankLine = (key: number): LineState => ({ key, productId: "", description: "", unit: "unité", quantity: "1", unitPrice: "", discountPct: "0", taxId: defaultTax });
@@ -87,7 +89,7 @@ export function DocumentEditor({ kind, id, initial, customers, products, taxes, 
       const p = { ...supplierCommon, orderDate: f.date, expectedDate: f.secondDate, warehouseId: f.warehouseId };
       res = id ? await updatePurchaseOrderAction({ ...p, id }) : await createPurchaseOrderAction(p);
     } else if (kind === "supplier_bill") {
-      const p = { ...supplierCommon, supplierRef: f.reference, billDate: f.date, dueDate: f.secondDate, receivedDate: f.receivedDate, servicePeriod: f.servicePeriod, branchId: f.branchId, costCenterId: f.costCenterId, projectId: f.projectId };
+      const p = { ...supplierCommon, supplierRef: f.reference, billDate: f.date, dueDate: f.secondDate, branchId: f.branchId, costCenterId: f.costCenterId, projectId: f.projectId };
       res = id ? await updateBillAction({ ...p, id }) : await createBillAction(p);
     } else if (kind === "quote") {
       const p = { ...common, kind: f.quoteKind, issueDate: f.date, validUntil: f.secondDate, terms: f.terms };
@@ -133,11 +135,7 @@ export function DocumentEditor({ kind, id, initial, customers, products, taxes, 
             </Field>
           )}
           {kind === "supplier_bill" && (
-            <>
-              <Field label="N° de facture du fournisseur" htmlFor="de-ref" hint="Sert à détecter les doublons"><Input id="de-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>
-              <Field label="Date de réception" htmlFor="de-received" hint="Jour où la facture a été reçue"><Input id="de-received" type="date" value={f.receivedDate} onChange={(e) => setF({ ...f, receivedDate: e.target.value })} /></Field>
-              <Field label="Période facturée" htmlFor="de-period" hint="Mois des livraisons"><Input id="de-period" type="month" value={f.servicePeriod} onChange={(e) => setF({ ...f, servicePeriod: e.target.value })} /></Field>
-            </>
+            <Field label="N° de facture du fournisseur" htmlFor="de-ref" hint="Sert à détecter les doublons"><Input id="de-ref" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></Field>
           )}
           {(kind === "invoice" || kind === "supplier_bill") && branches && branches.length > 0 && (
             <Field label="Agence">

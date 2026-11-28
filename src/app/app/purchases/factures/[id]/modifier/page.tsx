@@ -19,7 +19,7 @@ export default async function EditBillPage({ params }: { params: Promise<{ id: s
   return (
     <DocumentEditor
       kind="supplier_bill" id={id} currency={b.currency} {...data}
-      initial={{ customerId: b.supplierId, date: toInputDate(b.billDate), secondDate: toInputDate(b.dueDate), notes: b.notes ?? "", terms: "", reference: b.supplierRef ?? "", receivedDate: toInputDate(b.receivedDate), servicePeriod: b.servicePeriod ?? "", branchId: b.branchId ?? "", costCenterId: b.costCenterId ?? "", projectId: b.projectId ?? "", lines: toEditorLines(b.lines) }}
+      initial={{ customerId: b.supplierId, date: toInputDate(b.billDate), secondDate: toInputDate(b.dueDate), notes: b.notes ?? "", terms: "", reference: b.supplierRef ?? "", branchId: b.branchId ?? "", costCenterId: b.costCenterId ?? "", projectId: b.projectId ?? "", lines: toEditorLines(b.lines) }}
     />
   );
 }

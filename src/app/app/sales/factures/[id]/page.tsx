@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AppError } from "@/core/errors";
 import { d, num } from "@/core/money";
 import { requirePagePermission } from "@/core/tenant/guards";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtMonth } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 import { cancelInvoiceAction, deleteInvoiceAction } from "@/modules/sales/actions";
 import { customerBalance, getInvoice, invoiceBalance, isOverdue } from "@/modules/sales/invoices";
@@ -75,7 +75,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         crumbs={[{ label: "Factures", href: "/app/sales/factures" }, { label: i.number ?? "Brouillon" }]}
         title={i.kind === "DEPOSIT" ? (i.number ? `Facture d'acompte ${i.number}` : "Facture d'acompte (brouillon)") : i.number ? `Facture ${i.number}` : "Facture (brouillon)"}
         badges={<Status value={overdue ? "OVERDUE" : i.status} />}
-        subtitle={<>Pour <Link href={`/app/crm/clients/${i.customerId}`} className="text-foreground hover:text-brand">{i.customer.name}</Link> · émise le {fmtDate(i.issueDate)} · échéance {fmtDate(i.dueDate)}{i.orderId ? <> · <Link href={`/app/sales/commandes/${i.orderId}`} className="text-brand hover:underline">commande</Link></> : null}</>}
+        subtitle={<>Pour <Link href={`/app/crm/clients/${i.customerId}`} className="text-foreground hover:text-brand">{i.customer.name}</Link> {i.customerOrderRef ? ` · BC client ${i.customerOrderRef}` : ""} · émise le {fmtDate(i.issueDate)}{i.receivedDate ? ` · reçue le ${fmtDate(i.receivedDate)}` : ""}{i.servicePeriod ? ` · période ${fmtMonth(i.servicePeriod)}` : ""} · échéance {fmtDate(i.dueDate)}{i.orderId ? <> · <Link href={`/app/sales/commandes/${i.orderId}`} className="text-brand hover:underline">commande</Link></> : null}</>}
         actions={<><PdfLinks kind="invoice" id={i.id} />{canUpdate && i.status === "DRAFT" && <Button variant="outline" asChild><Link href={`/app/sales/factures/${i.id}/modifier`}><Pencil className="size-4" /> Modifier</Link></Button>}</>}
       />
 

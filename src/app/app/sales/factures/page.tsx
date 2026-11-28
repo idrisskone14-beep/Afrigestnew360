@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Receipt } from "lucide-react";
+import { FileSpreadsheet, Plus, Receipt } from "lucide-react";
 import { ListScope, RowBox, SelectAllBox, SelectionBar } from "@/components/app/data-list";
 import { KpiCards } from "@/components/app/kpi-cards";
 import { ListToolbar } from "@/components/app/list-kit";
@@ -20,6 +20,8 @@ import { invoiceBalance, isOverdue, listInvoices } from "@/modules/sales/invoice
 import { SentCell } from "@/modules/sales/ui/dispatch-history";
 import { invoiceKpis } from "@/modules/sales/kpis";
 import { ImportButton } from "@/modules/data/ui/import-button";
+import { REPORT_BY_KEY } from "@/modules/reports/catalog";
+import { canRunReport } from "@/modules/reports/service";
 
 export const metadata: Metadata = { title: "Factures" };
 const STATUSES = ["DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED", "OVERDUE"] as const;
@@ -38,8 +40,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   return (
     <ListScope filename="factures">
       <KpiCards items={kpis} />
-      <ListToolbar placeholder="N° ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "DRAFT", label: "Brouillons" }, { value: "ISSUED", label: "Émises" }, { value: "PARTIALLY_PAID", label: "Payées en partie" }, { value: "OVERDUE", label: "Échues" }, { value: "PAID", label: "Payées" }, { value: "CANCELLED", label: "Annulées" }] }, { name: "emission", label: "Émission", kind: "date" as const }, { name: "echeance", label: "Échéance", kind: "date" as const }]}>
+      <ListToolbar placeholder="N°, BC client ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "DRAFT", label: "Brouillons" }, { value: "ISSUED", label: "Émises" }, { value: "PARTIALLY_PAID", label: "Payées en partie" }, { value: "OVERDUE", label: "Échues" }, { value: "PAID", label: "Payées" }, { value: "CANCELLED", label: "Annulées" }] }, { name: "emission", label: "Émission", kind: "date" as const }, { name: "echeance", label: "Échéance", kind: "date" as const }]}>
         <ImportButton ctx={ctx} entity="invoices" />
+        {canRunReport(ctx, REPORT_BY_KEY.get("suivi-factures-clients")!) && <Button asChild variant="outline"><Link href="/app/reports/suivi-factures-clients"><FileSpreadsheet className="size-4" /> Suivi des factures</Link></Button>}
         {ctx.can("finance.invoice.create") && <Button asChild><Link href="/app/sales/factures/nouveau"><Plus className="size-4" /> Nouvelle facture</Link></Button>}
       </ListToolbar>
       {rows.length === 0 ? <EmptyState icon={<Receipt className="size-8" />} title="Aucune facture" description="Facturez une commande, convertissez un devis ou saisissez une facture." /> : (

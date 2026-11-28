@@ -63,6 +63,7 @@ export function SalesEditor({ kind, id, number, initial, customers, products, ta
   const [f, setF] = useState({
     customerId: initial.customerId, date: initial.date, second: initial.secondDate, notes: initial.notes, terms: initial.terms, quoteKind: initial.quoteKind ?? "QUOTE",
     warehouseId: initial.warehouseId ?? "", branchId: initial.branchId ?? "", costCenterId: initial.costCenterId ?? "", projectId: initial.projectId ?? "",
+    customerRef: initial.customerRef ?? "", customerGlobalRef: initial.customerGlobalRef ?? "", receivedDate: initial.receivedDate ?? "", servicePeriod: initial.servicePeriod ?? "",
   });
   const defaultTax = taxes.find((t) => t.isDefault)?.id ?? "";
   const blank = (key: number): LineState => ({ key, productId: "", description: "", unit: "unité", quantity: "1", unitPrice: "", discountPct: "0", taxId: defaultTax });
@@ -148,10 +149,10 @@ export function SalesEditor({ kind, id, number, initial, customers, products, ta
       const p = { ...common, kind: f.quoteKind, issueDate: f.date, validUntil: f.second, terms: f.terms };
       res = id ? await updateQuoteAction({ ...p, id }) : await createQuoteAction(p);
     } else if (kind === "order") {
-      const p = { ...common, orderDate: f.date, expectedDelivery: f.second, warehouseId: f.warehouseId };
+      const p = { ...common, orderDate: f.date, expectedDelivery: f.second, warehouseId: f.warehouseId, customerRef: f.customerRef, customerGlobalRef: f.customerGlobalRef };
       res = id ? await updateOrderAction({ ...p, id }) : await createOrderAction(p);
     } else {
-      const p = { ...common, issueDate: f.date, dueDate: f.second, terms: f.terms, branchId: f.branchId, costCenterId: f.costCenterId, projectId: f.projectId };
+      const p = { ...common, issueDate: f.date, dueDate: f.second, customerOrderRef: f.customerRef, receivedDate: f.receivedDate, servicePeriod: f.servicePeriod, terms: f.terms, branchId: f.branchId, costCenterId: f.costCenterId, projectId: f.projectId };
       res = id ? await updateInvoiceAction({ ...p, id }) : await createInvoiceAction(p);
     }
     if (!res.ok) {
@@ -214,6 +215,19 @@ export function SalesEditor({ kind, id, number, initial, customers, products, ta
                 <Field label={`${C.dateLabel} *`} htmlFor="se-date"><Input id="se-date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
                 <Field label={C.secondLabel} htmlFor="se-second" hint={C.secondHint}><Input id="se-second" type="date" value={f.second} onChange={(e) => setF({ ...f, second: e.target.value })} /></Field>
               </div>
+              {kind === "order" && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="N° BC du client" htmlFor="se-cref" hint="Numéro du bon de commande reçu du client"><Input id="se-cref" value={f.customerRef} maxLength={60} onChange={(e) => setF({ ...f, customerRef: e.target.value })} /></Field>
+                  <Field label="N° BC global" htmlFor="se-gref" hint="Marché ou commande cadre, s'il y en a un"><Input id="se-gref" value={f.customerGlobalRef} maxLength={60} onChange={(e) => setF({ ...f, customerGlobalRef: e.target.value })} /></Field>
+                </div>
+              )}
+              {kind === "invoice" && (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="N° BC du client" htmlFor="se-cref" hint="Repris de la commande"><Input id="se-cref" value={f.customerRef} maxLength={60} onChange={(e) => setF({ ...f, customerRef: e.target.value })} /></Field>
+                  <Field label="Date de réception" htmlFor="se-received" hint="Dépôt chez le client"><Input id="se-received" type="date" value={f.receivedDate} onChange={(e) => setF({ ...f, receivedDate: e.target.value })} /></Field>
+                  <Field label="Période facturée" htmlFor="se-period" hint="Mois des livraisons"><Input id="se-period" type="month" value={f.servicePeriod} onChange={(e) => setF({ ...f, servicePeriod: e.target.value })} /></Field>
+                </div>
+              )}
             </div>
           )}
 

@@ -28,7 +28,7 @@ export async function listOrders(ctx: Ctx, p: { q?: string; status?: OrderStatus
     ...(p.period ? { orderDate: p.period } : {}),
     ...(p.status ? { status: p.status } : {}),
     ...(p.customerId ? { customerId: p.customerId } : {}),
-    ...(p.q ? { OR: [{ number: { contains: p.q, mode: "insensitive" as const } }, { customer: { name: { contains: p.q, mode: "insensitive" as const } } }] } : {}),
+    ...(p.q ? { OR: [{ number: { contains: p.q, mode: "insensitive" as const } }, { customerRef: { contains: p.q, mode: "insensitive" as const } }, { customer: { name: { contains: p.q, mode: "insensitive" as const } } }] } : {}),
   };
   const [total, rows] = await Promise.all([
     ctx.db.salesOrder.count({ where }),
@@ -60,6 +60,7 @@ export async function createOrder(ctx: Ctx, input: z.output<typeof orderSchema>)
     return tx.salesOrder.create({
       data: {
         companyId: ctx.company.id, number, customerId: customer.id, status: "DRAFT", orderDate: date, expectedDelivery: parseDate(input.expectedDelivery), warehouseId: input.warehouseId || null,
+        customerRef: blank(input.customerRef), customerGlobalRef: blank(input.customerGlobalRef),
         currency: ctx.company.currency, ...totals, notes: blank(input.notes), createdById: ctx.user.id,
         lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) },
       },
@@ -80,7 +81,7 @@ export async function updateOrder(ctx: Ctx, input: z.output<typeof updateOrderSc
       where: { id: input.id },
       data: {
         customerId: customer.id, orderDate: parseDate(input.orderDate) ?? before.orderDate, expectedDelivery: parseDate(input.expectedDelivery), warehouseId: input.warehouseId || null,
-        ...totals, notes: blank(input.notes), lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) },
+        customerRef: blank(input.customerRef), customerGlobalRef: blank(input.customerGlobalRef), ...totals, notes: blank(input.notes), lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) },
       },
     });
   });

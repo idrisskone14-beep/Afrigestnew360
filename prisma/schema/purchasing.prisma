@@ -224,10 +224,6 @@ model SupplierBill {
   status        SupplierBillStatus @default(DRAFT)
   billDate      DateTime           @default(now())
   dueDate       DateTime?
-  // date à laquelle la facture a été reçue (dépôt chez l'entreprise), distincte de sa date d'émission
-  receivedDate  DateTime?
-  // période facturée (mois des livraisons / prestations), au format AAAA-MM
-  servicePeriod String?
   currency      String
   subtotal      Decimal            @default(0) @db.Decimal(18, 2)
   discountTotal Decimal            @default(0) @db.Decimal(18, 2)

@@ -28,6 +28,9 @@ export const orderSchema = z.object({
   customerId: uuid,
   orderDate: dateStr,
   expectedDelivery: optDate,
+  /** N° du bon de commande du client et, le cas échéant, de son bon de commande global (marché cadre). */
+  customerRef: text(60),
+  customerGlobalRef: text(60),
   warehouseId: emptyOr(uuid).optional(),
   notes: text(3000),
   lines: linesSchema,
@@ -47,6 +50,10 @@ export const invoiceSchema = z.object({
   customerId: uuid,
   issueDate: dateStr,
   dueDate: optDate,
+  /** Suivi : n° du bon de commande du client, date de réception de la facture par le client, période facturée (mois AAAA-MM). */
+  customerOrderRef: text(60),
+  receivedDate: optDate,
+  servicePeriod: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Période invalide (mois attendu)").optional().or(z.literal("")),
   notes: text(3000),
   terms: text(3000),
   costCenterId: emptyOr(uuid).optional(),
