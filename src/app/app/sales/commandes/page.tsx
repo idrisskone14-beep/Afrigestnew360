@@ -33,7 +33,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   return (
     <ListScope filename="commandes">
       <KpiCards items={kpis} />
-      <ListToolbar placeholder="N° ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "DRAFT", label: "Brouillons" }, { value: "CONFIRMED", label: "Confirmées" }, { value: "PARTIALLY_DELIVERED", label: "Livrées en partie" }, { value: "DELIVERED", label: "Livrées" }, { value: "INVOICED", label: "Facturées" }, { value: "CANCELLED", label: "Annulées" }] }, { name: "commande", label: "Date", kind: "date" as const }]}>
+      <ListToolbar placeholder="N°, BC client ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "DRAFT", label: "Brouillons" }, { value: "CONFIRMED", label: "Confirmées" }, { value: "PARTIALLY_DELIVERED", label: "Livrées en partie" }, { value: "DELIVERED", label: "Livrées" }, { value: "INVOICED", label: "Facturées" }, { value: "CANCELLED", label: "Annulées" }] }, { name: "commande", label: "Date", kind: "date" as const }]}>
         {ctx.can("sales.order.create") && <Button asChild><Link href="/app/sales/commandes/nouveau"><Plus className="size-4" /> Nouvelle commande</Link></Button>}
       </ListToolbar>
       {rows.length === 0 ? <EmptyState icon={<ShoppingBag className="size-8" />} title="Aucune commande" description="Les commandes naissent d'un devis accepté ou se saisissent directement." /> : (

@@ -79,11 +79,18 @@ export async function updateBill(ctx: Ctx, input: z.output<typeof updateSupplier
   await assertProject(ctx.db, input.projectId);
   const { lines, totals } = await resolveLines(ctx, input.lines);
   const date = parseDate(input.billDate) ?? before.billDate;
+  // Les lignes sont recréées : celles qui viennent d'une commande gardent leur lien (même fournisseur, même désignation et même article),
+  // sans quoi les quantités facturées de la commande et le suivi par bon de commande seraient perdus.
+  const linked = supplier.id === before.supplierId ? before.lines.filter((l) => l.orderLineId) : [];
+  const orderLineFor = (l: (typeof lines)[number]) => {
+    const i = linked.findIndex((o) => o.description === l.description && (o.productId ?? null) === l.productId);
+    return i < 0 ? null : linked.splice(i, 1)[0]!.orderLineId;
+  };
   const after = await ctx.tx(async (tx) => {
     await tx.supplierBillLine.deleteMany({ where: { billId: input.id } });
     return tx.supplierBill.update({
       where: { id: input.id },
-      data: { supplierId: supplier.id, supplierRef: blank(input.supplierRef), billDate: date, dueDate: parseDate(input.dueDate) ?? new Date(date.getTime() + supplier.paymentTermsDays * DAY), ...totals, notes: blank(input.notes), costCenterId: input.costCenterId || null, branchId: input.branchId || null, projectId: input.projectId || null, lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) } },
+      data: { supplierId: supplier.id, supplierRef: blank(input.supplierRef), billDate: date, dueDate: parseDate(input.dueDate) ?? new Date(date.getTime() + supplier.paymentTermsDays * DAY), ...totals, notes: blank(input.notes), costCenterId: input.costCenterId || null, branchId: input.branchId || null, projectId: input.projectId || null, lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l), orderLineId: orderLineFor(l) })) } },
     });
   });
   await audit(ctx, { action: "supplier_bill.update", resource: "SupplierBill", resourceId: after.id, summary: `${ctx.user.name} a modifié une facture fournisseur brouillon.` });

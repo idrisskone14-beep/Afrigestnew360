@@ -168,24 +168,27 @@ model QuoteLine {
 }
 
 model SalesOrder {
-  id               String      @id @default(uuid()) @db.Uuid
-  companyId        String      @db.Uuid
-  number           String
-  customerId       String      @db.Uuid
-  quoteId          String?     @db.Uuid
-  status           OrderStatus @default(DRAFT)
-  orderDate        DateTime    @default(now())
-  expectedDelivery DateTime?
-  warehouseId      String?     @db.Uuid
-  currency         String
-  subtotal         Decimal     @default(0) @db.Decimal(18, 2)
-  discountTotal    Decimal     @default(0) @db.Decimal(18, 2)
-  taxTotal         Decimal     @default(0) @db.Decimal(18, 2)
-  total            Decimal     @default(0) @db.Decimal(18, 2)
-  notes            String?
-  createdById      String?     @db.Uuid
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  id                String      @id @default(uuid()) @db.Uuid
+  companyId         String      @db.Uuid
+  number            String
+  customerId        String      @db.Uuid
+  quoteId           String?     @db.Uuid
+  status            OrderStatus @default(DRAFT)
+  orderDate         DateTime    @default(now())
+  expectedDelivery  DateTime?
+  // bon de commande du CLIENT : son numéro (ex. BCF2025-10-0163) et, le cas échéant, le n° du bon de commande global (marché cadre)
+  customerRef       String?
+  customerGlobalRef String?
+  warehouseId       String?     @db.Uuid
+  currency          String
+  subtotal          Decimal     @default(0) @db.Decimal(18, 2)
+  discountTotal     Decimal     @default(0) @db.Decimal(18, 2)
+  taxTotal          Decimal     @default(0) @db.Decimal(18, 2)
+  total             Decimal     @default(0) @db.Decimal(18, 2)
+  notes             String?
+  createdById       String?     @db.Uuid
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
@@ -264,37 +267,42 @@ model DeliveryLine {
 }
 
 model Invoice {
-  id             String        @id @default(uuid()) @db.Uuid
-  companyId      String        @db.Uuid
+  id               String        @id @default(uuid()) @db.Uuid
+  companyId        String        @db.Uuid
   // attribué à l'ÉMISSION (numérotation sans trou) ; null pour un brouillon
-  number         String?
-  kind           InvoiceKind   @default(STANDARD)
-  customerId     String        @db.Uuid
-  orderId        String?       @db.Uuid
-  quoteId        String?       @db.Uuid
+  number           String?
+  kind             InvoiceKind   @default(STANDARD)
+  customerId       String        @db.Uuid
+  orderId          String?       @db.Uuid
+  quoteId          String?       @db.Uuid
   // facture d'acompte : facture finale qui la déduit (null = pas encore déduite)
-  deductedInId   String?       @db.Uuid
-  recurringId    String?       @db.Uuid
-  status         InvoiceStatus @default(DRAFT)
-  issueDate      DateTime      @default(now())
-  dueDate        DateTime?
-  currency       String
-  subtotal       Decimal       @default(0) @db.Decimal(18, 2)
-  discountTotal  Decimal       @default(0) @db.Decimal(18, 2)
-  taxTotal       Decimal       @default(0) @db.Decimal(18, 2)
-  total          Decimal       @default(0) @db.Decimal(18, 2)
-  amountPaid     Decimal       @default(0) @db.Decimal(18, 2)
-  creditedAmount Decimal       @default(0) @db.Decimal(18, 2)
-  notes          String?
-  terms          String?
-  branchId       String?       @db.Uuid
-  costCenterId   String?       @db.Uuid
-  issuedAt       DateTime?
-  sentAt         DateTime?
-  cancelledAt    DateTime?
-  createdById    String?       @db.Uuid
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  deductedInId     String?       @db.Uuid
+  recurringId      String?       @db.Uuid
+  status           InvoiceStatus @default(DRAFT)
+  issueDate        DateTime      @default(now())
+  dueDate          DateTime?
+  // suivi des factures clients : n° du bon de commande du client (repris de la commande ou saisi), date de réception
+  // de la facture par le client (dépôt) et période facturée (mois des livraisons, AAAA-MM)
+  customerOrderRef String?
+  receivedDate     DateTime?
+  servicePeriod    String?
+  currency         String
+  subtotal         Decimal       @default(0) @db.Decimal(18, 2)
+  discountTotal    Decimal       @default(0) @db.Decimal(18, 2)
+  taxTotal         Decimal       @default(0) @db.Decimal(18, 2)
+  total            Decimal       @default(0) @db.Decimal(18, 2)
+  amountPaid       Decimal       @default(0) @db.Decimal(18, 2)
+  creditedAmount   Decimal       @default(0) @db.Decimal(18, 2)
+  notes            String?
+  terms            String?
+  branchId         String?       @db.Uuid
+  costCenterId     String?       @db.Uuid
+  issuedAt         DateTime?
+  sentAt           DateTime?
+  cancelledAt      DateTime?
+  createdById      String?       @db.Uuid
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   // Certification FNE : numéro et lien de vérification (QR code) attribués par la plateforme de la DGI
   fneStatus        FneStatus?

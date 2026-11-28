@@ -29,6 +29,11 @@ export interface EditorInitial {
   quoteKind?: "QUOTE" | "PROFORMA";
   /** N° de la facture du fournisseur (factures fournisseur). */
   reference?: string;
+  /** Commandes clients : n° du bon de commande du client et du BC global. Factures clients : n° de BC client, date de réception, période (AAAA-MM). */
+  customerRef?: string;
+  customerGlobalRef?: string;
+  receivedDate?: string;
+  servicePeriod?: string;
   branchId?: string;
   costCenterId?: string;
   projectId?: string;

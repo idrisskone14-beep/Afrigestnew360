@@ -70,7 +70,7 @@ export async function listInvoices(ctx: Ctx, p: { q?: string; status?: InvoiceSt
     ...(p.due && (p.due.gte || p.due.lt) ? { dueDate: p.status === "OVERDUE" ? { ...p.due, lt: p.due.lt && p.due.lt < today ? p.due.lt : today } : p.due } : {}),
     ...(p.status === "OVERDUE" ? { status: { in: ["ISSUED", "PARTIALLY_PAID"] as InvoiceStatusT[] }, dueDate: { lt: today } } : p.status ? { status: p.status } : {}),
     ...(p.customerId ? { customerId: p.customerId } : {}),
-    ...(p.q ? { OR: [{ number: { contains: p.q, mode: "insensitive" as const } }, { customer: { name: { contains: p.q, mode: "insensitive" as const } } }] } : {}),
+    ...(p.q ? { OR: [{ number: { contains: p.q, mode: "insensitive" as const } }, { customerOrderRef: { contains: p.q, mode: "insensitive" as const } }, { customer: { name: { contains: p.q, mode: "insensitive" as const } } }] } : {}),
   };
   const [total, rows] = await Promise.all([
     ctx.db.invoice.count({ where }),
@@ -109,6 +109,7 @@ export async function createInvoice(ctx: Ctx, input: z.output<typeof invoiceSche
   const inv = await ctx.db.invoice.create({
     data: {
       companyId: ctx.company.id, customerId: customer.id, status: "DRAFT", issueDate: issue, dueDate: parseDate(input.dueDate) ?? new Date(issue.getTime() + customer.paymentTermsDays * DAY),
+      customerOrderRef: blank(input.customerOrderRef), receivedDate: parseDate(input.receivedDate), servicePeriod: blank(input.servicePeriod),
       currency: ctx.company.currency, ...totals, notes: blank(input.notes), terms: blank(input.terms), costCenterId: input.costCenterId || null, branchId: input.branchId || null, projectId: input.projectId || null, createdById: ctx.user.id,
       lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) },
     },
@@ -125,13 +126,21 @@ export async function updateInvoice(ctx: Ctx, input: z.output<typeof updateInvoi
   await assertProject(ctx.db, input.projectId);
   const { lines, totals } = await resolveLines(ctx, input.lines);
   const issue = parseDate(input.issueDate) ?? before.issueDate;
+  // Les lignes sont recréées : celles qui viennent d'une commande gardent leur lien (même client, même désignation et même article),
+  // sans quoi les quantités facturées de la commande et le suivi par bon de commande seraient perdus.
+  const linked = customer.id === before.customerId ? before.lines.filter((l) => l.orderLineId) : [];
+  const orderLineFor = (l: (typeof lines)[number]) => {
+    const i = linked.findIndex((o) => o.description === l.description && (o.productId ?? null) === l.productId);
+    return i < 0 ? null : linked.splice(i, 1)[0]!.orderLineId;
+  };
   const after = await ctx.tx(async (tx) => {
     await tx.invoiceLine.deleteMany({ where: { invoiceId: input.id } });
     return tx.invoice.update({
       where: { id: input.id },
       data: {
         customerId: customer.id, issueDate: issue, dueDate: parseDate(input.dueDate) ?? new Date(issue.getTime() + customer.paymentTermsDays * DAY), ...totals, notes: blank(input.notes), terms: blank(input.terms),
-        costCenterId: input.costCenterId || null, branchId: input.branchId || null, projectId: input.projectId || null, lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l) })) },
+        customerOrderRef: blank(input.customerOrderRef), receivedDate: parseDate(input.receivedDate), servicePeriod: blank(input.servicePeriod),
+        costCenterId: input.costCenterId || null, branchId: input.branchId || null, projectId: input.projectId || null, lines: { create: lines.map((l) => ({ companyId: ctx.company.id, ...lineData(l), orderLineId: orderLineFor(l) })) },
       },
     });
   });
@@ -170,7 +179,7 @@ export async function createInvoiceFromOrder(ctx: Ctx, orderId: string, opts: { 
     const ded = await deductionFor(tx, ctx.company.id, { orderId: order.id, quoteId: order.quoteId }, order.currency, sum((x) => x.total), lines.length);
     const created = await tx.invoice.create({
       data: {
-        companyId: ctx.company.id, customerId: order.customerId, orderId: order.id, quoteId: order.quoteId, status: "DRAFT", issueDate: issue, dueDate: new Date(issue.getTime() + order.customer.paymentTermsDays * DAY), currency: order.currency,
+        companyId: ctx.company.id, customerId: order.customerId, orderId: order.id, quoteId: order.quoteId, customerOrderRef: order.customerRef, status: "DRAFT", issueDate: issue, dueDate: new Date(issue.getTime() + order.customer.paymentTermsDays * DAY), currency: order.currency,
         subtotal: sum((x) => x.gross).plus(ded?.gross ?? 0).toString(), discountTotal: sum((x) => x.discount).toString(), taxTotal: sum((x) => x.taxAmount).plus(ded?.tax ?? 0).toString(), total: sum((x) => x.total).plus(ded?.total ?? 0).toString(), notes: order.notes, createdById: ctx.user.id,
         lines: { create: [...lines.map(({ gross: _g, discount: _d, ...rest }) => rest), ...(ded?.lines ?? [])] },
       },

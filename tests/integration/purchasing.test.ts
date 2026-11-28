@@ -8,7 +8,7 @@ import { productSchema } from "@/modules/inventory/schemas";
 import * as bills from "@/modules/purchasing/bills";
 import * as proc from "@/modules/purchasing/procurement";
 import * as sup from "@/modules/purchasing/suppliers";
-import { purchaseOrderSchema, purchaseRequestSchema, supplierBillSchema, supplierSchema } from "@/modules/purchasing/schemas";
+import { purchaseOrderSchema, purchaseRequestSchema, supplierBillSchema, supplierSchema, updateSupplierBillSchema } from "@/modules/purchasing/schemas";
 import { addMember, ctxFor, makeCompany } from "../helpers";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -251,6 +251,21 @@ describe("commande → réception → facture → paiement", () => {
     const d3 = await approvedPO(s);
     await proc.cancelOrder(s.ctx, d3.id);
     expect((await proc.getOrder(s.ctx, d3.id)).status).toBe("CANCELLED");
+  });
+});
+
+describe("brouillon de facture créé depuis une commande", () => {
+  it("le modifier conserve le lien avec la ligne de commande (quantités facturées suivies)", async () => {
+    const s = await setup();
+    const o = await approvedPO(s);
+    await receive(s, o.id, 40);
+    const d1 = await bills.getBill(s.ctx, (await bills.createBillFromOrder(s.ctx, o.id)).id);
+    const lines = d1.lines.map((l) => ({ productId: l.productId ?? "", description: l.description, unit: l.unit, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: 0, taxId: l.taxId ?? "" }));
+    await bills.updateBill(s.ctx, updateSupplierBillSchema.parse({ id: d1.id, supplierId: s.supplier.id, supplierRef: "F-340", billDate: today(), lines }));
+    const ol = (await proc.getOrder(s.ctx, o.id)).lines[0]!;
+    expect((await bills.getBill(s.ctx, d1.id)).lines[0]!.orderLineId).toBe(ol.id);
+    await bills.postBill(s.ctx, d1.id);
+    expect(Number((await proc.getOrder(s.ctx, o.id)).lines[0]!.billedQty)).toBe(40);
   });
 });
 

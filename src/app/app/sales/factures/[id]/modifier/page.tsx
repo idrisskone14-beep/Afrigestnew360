@@ -20,7 +20,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   return (
     <SalesEditor
       kind="invoice" id={id} number={i.number} currency={i.currency} {...data}
-      initial={{ customerId: i.customerId, date: toInputDate(i.issueDate), secondDate: toInputDate(i.dueDate), notes: i.notes ?? "", terms: i.terms ?? "", branchId: i.branchId ?? "", costCenterId: i.costCenterId ?? "", projectId: i.projectId ?? "", lines: toEditorLines(i.lines) }}
+      initial={{ customerId: i.customerId, date: toInputDate(i.issueDate), secondDate: toInputDate(i.dueDate), notes: i.notes ?? "", terms: i.terms ?? "", customerRef: i.customerOrderRef ?? "", receivedDate: toInputDate(i.receivedDate), servicePeriod: i.servicePeriod ?? "", branchId: i.branchId ?? "", costCenterId: i.costCenterId ?? "", projectId: i.projectId ?? "", lines: toEditorLines(i.lines) }}
     />
   );
 }

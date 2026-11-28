@@ -49,7 +49,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         crumbs={[{ label: "Commandes", href: "/app/sales/commandes" }, { label: o.number }]}
         title={`Commande ${o.number}`}
         badges={<Status value={o.status} />}
-        subtitle={<>Pour <Link href={`/app/crm/clients/${o.customerId}`} className="text-foreground hover:text-brand">{o.customer.name}</Link> · {fmtDate(o.orderDate)}{o.quoteId ? <> · issue du <Link className="text-brand hover:underline" href={`/app/sales/devis/${o.quoteId}`}>devis</Link></> : null}</>}
+        subtitle={<>Pour <Link href={`/app/crm/clients/${o.customerId}`} className="text-foreground hover:text-brand">{o.customer.name}</Link> · {fmtDate(o.orderDate)}{o.customerRef ? ` · BC client ${o.customerRef}` : ""}{o.customerGlobalRef ? ` · BC global ${o.customerGlobalRef}` : ""}{o.quoteId ? <> · issue du <Link className="text-brand hover:underline" href={`/app/sales/devis/${o.quoteId}`}>devis</Link></> : null}</>}
         actions={<><PdfLinks kind="order" id={o.id} />{canUpdate && o.status === "DRAFT" && <Button variant="outline" asChild><Link href={`/app/sales/commandes/${o.id}/modifier`}><Pencil className="size-4" /> Modifier</Link></Button>}</>}
       />
 

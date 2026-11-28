@@ -3,7 +3,8 @@ import { EntityDocuments } from "@/modules/documents/ui/entity-documents";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { Globe, Mail, MapPin, Phone } from "lucide-react";
+import { FileSpreadsheet, Globe, Mail, MapPin, Phone } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Status, StatusBadge } from "@/components/app/status-badge";
 import { TabNav } from "@/components/app/tab-nav";
@@ -19,6 +20,8 @@ import { ArchiveCustomerButton } from "@/modules/crm/ui/archive-customer-button"
 import { ContactsPanel } from "@/modules/crm/ui/contacts-panel";
 import { CustomerFormDialog } from "@/modules/crm/ui/customer-form";
 import { CustomerSalesPanel, CustomerSalesSummary } from "@/modules/sales/ui/customer-sales";
+import { REPORT_BY_KEY } from "@/modules/reports/catalog";
+import { canRunReport } from "@/modules/reports/service";
 
 export const metadata: Metadata = { title: "Fiche client" };
 
@@ -50,7 +53,8 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
           <p className="text-sm text-muted-foreground"><Link href="/app/crm/clients" className="hover:text-foreground">Clients</Link> / {customer.code}</p>
           <h2 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{customer.name} <StatusBadge tone={customer.isActive ? "success" : "neutral"}>{customer.isActive ? "Actif" : "Inactif"}</StatusBadge></h2>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {canRunReport(ctx, REPORT_BY_KEY.get("suivi-factures-clients")!) && <Button asChild variant="outline"><Link href={`/app/reports/suivi-factures-clients?client=${customer.id}`}><FileSpreadsheet className="size-4" /> Suivi des factures</Link></Button>}
           {canEdit && (
             <CustomerFormDialog
               customerId={customer.id}

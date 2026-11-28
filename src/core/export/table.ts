@@ -7,7 +7,7 @@ import PDFDocument from "pdfkit";
  * pour que les chiffres exportés soient exactement ceux affichés.
  */
 export type ColType = "text" | "number" | "money" | "date" | "percent";
-export interface ExportColumn { key: string; label: string; type?: ColType; width?: number }
+export interface ExportColumn { key: string; label: string; type?: ColType; width?: number; /** À l'écran : ne pas couper la valeur (numéros de pièce). */ nowrap?: boolean }
 export type Cell = string | number | boolean | Date | null | undefined;
 export interface ExportTable {
   title: string;

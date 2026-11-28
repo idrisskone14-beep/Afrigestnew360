@@ -2,6 +2,15 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Ventes : suivi des factures clients par bon de commande du client (2026-11)
+- **Nouveau rapport « Suivi des factures clients »** (Rapports › Ventes et clients ; raccourcis « Suivi des factures » sur la fiche client et la liste des factures) : une ligne par ligne de facture émise avec n° de facture, n° de BC global, n° de BC du client, dates d'émission et de réception, période, désignation, quantités commandée / livrée / restante, unité, PU, montants HT, TVA, TTC, statut (« En attente de paiement », « Payée en partie », « Payée », « Échue »), paiement et solde (avoirs déduits). Filtres : dates, client, projet, agence, « non soldées ». Exports Excel, CSV et PDF ; filtré sur un client, le titre reprend son nom et son NCC (« Factures SIBM / NCC : … »).
+- **Quantité restante cumulée** : reste à facturer sur la ligne de commande après chaque facture, toutes factures émises de la ligne comprises (même hors période affichée).
+- **Commande client** : n° du bon de commande du client et n° de BC global (marché cadre). **Facture client** : n° de BC du client (repris de la commande), date de réception par le client et période facturée (mois). Visibles sur les fiches ; recherche par n° de BC client dans les listes de commandes et de factures.
+- **Corrections** : modifier un brouillon de facture (client ou fournisseur) créé depuis une commande ne perd plus son lien avec les lignes de la commande (quantités facturées conservées).
+- Rapports à l'écran : montants, quantités, dates et numéros de pièce ne sont plus coupés sur plusieurs lignes.
+- Migration `customer_invoice_tracking` (colonnes facultatives).
+- **Vercel : seule la branche `main` est déployée automatiquement** (`vercel.json`, `git.deploymentEnabled`). Les branches de travail n'ont pas de base de données « Preview » : leurs déploiements échouaient systématiquement à l'étape des migrations.
+
 ## RH : liaison avec la paie, alertes, rapports (2026-11)
 - **Liaison RH → paie, désactivée par défaut** (Paie › Éléments RH) : permissions non rémunérées, absences marquées « retenue sur salaire », heures supplémentaires (taux affecté, heures de référence à fixer), retenue mensuelle des avances. Aperçu avant validation ; consommation enregistrée seulement à la validation de la campagne, défaite à son annulation ; jamais de double paiement ni de double déduction. Les arrêts maladie ne sont jamais retenus.
 - **Alertes et échéances** et **Rapports RH** (rapport mensuel consolidé, soldes de congés, exports) ; **historique des droits à congés** dans la fiche salarié.

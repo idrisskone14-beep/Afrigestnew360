@@ -63,8 +63,8 @@ describe("filtres de rapport (purs)", () => {
   });
 
   it("chaque rapport ne déclare que des filtres réellement exploités et un module existant", () => {
-    expect(REPORTS.length).toBe(14);
-    expect(new Set(REPORTS.map((r) => r.key)).size).toBe(14);
+    expect(REPORTS.length).toBe(15);
+    expect(new Set(REPORTS.map((r) => r.key)).size).toBe(15);
     for (const r of REPORTS) expect(r.filters.length >= 0 && r.title.length > 0 && r.run).toBeTruthy();
     expect(REPORT_BY_KEY.get("stocks")!.filters).toEqual([]); // pas de filtre décoratif
   });
@@ -77,7 +77,7 @@ describe("accès aux rapports", () => {
     const employee = await s.member("employee"); // aucun droit de rapport
     const viewer = await s.member("viewer"); // *.read : rapports accessibles mais pas l'export
     const keys = (c: S["ctx"]) => availableReports(c).map((r) => r.key);
-    expect(keys(s.ctx)).toHaveLength(14);
+    expect(keys(s.ctx)).toHaveLength(15);
     expect(keys(accountant.ctx)).toEqual(expect.arrayContaining(["ventes", "depenses", "resultat", "tresorerie", "creances-clients", "dettes-fournisseurs"]));
     expect(keys(accountant.ctx)).not.toContain("rh");
     expect(keys(accountant.ctx)).not.toContain("projets");
@@ -85,7 +85,7 @@ describe("accès aux rapports", () => {
     await expect(run(employee.ctx, "ventes")).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(run(accountant.ctx, "rh")).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(run(s.ctx, "inexistant")).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(keys(viewer.ctx)).toHaveLength(14);
+    expect(keys(viewer.ctx)).toHaveLength(15);
     expect(viewer.ctx.can("reports.export.run")).toBe(false);
     expect(s.ctx.can("reports.export.run")).toBe(true);
     // un module désactivé retire ses rapports

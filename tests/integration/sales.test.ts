@@ -380,6 +380,58 @@ describe("avoirs", () => {
   });
 });
 
+describe("suivi des factures clients (par bon de commande du client)", () => {
+  it("BC client repris sur la facture, réception, période, lien commande conservé, quantités restantes cumulées, paiement et solde", async () => {
+    const s = await setup();
+    const { invoiceSchema, orderSchema, updateInvoiceSchema } = await import("@/modules/sales/schemas");
+    const { buildReport } = await import("@/modules/reports/service");
+    const sibm = await crm.createCustomer(s.ctx, customerSchema.parse({ type: "COMPANY", name: "SIBM", taxId: "7903120 X", paymentTermsDays: 30 }));
+    const gravel = s.line({ productId: "", description: "tp de gravier 500T (YAKRO-PK23)", unit: "t", quantity: 500, unitPrice: 12500 });
+    const o = await orders.createOrder(s.ctx, orderSchema.parse({ customerId: sibm.id, orderDate: "2025-07-02", customerRef: "BCF2025-07-0249", customerGlobalRef: "MC-2025-01", lines: [gravel] }));
+    await orders.confirmOrder(s.ctx, o.id);
+    expect(orderSchema.safeParse({ customerId: sibm.id, orderDate: today(), customerRef: "x".repeat(61), lines: [gravel] }).success).toBe(false);
+
+    /** Facture depuis la commande, ramenée à la quantité livrée puis émise. */
+    const bill = async (qty: number, over: Record<string, string>) => {
+      const d = await invoices.getInvoice(s.ctx, (await invoices.createInvoiceFromOrder(s.ctx, o.id)).id);
+      expect(d.customerOrderRef).toBe("BCF2025-07-0249"); // repris de la commande
+      const lines = d.lines.map((l) => ({ productId: l.productId ?? "", description: l.description, unit: l.unit, quantity: qty, unitPrice: Number(l.unitPrice), discountPct: 0, taxId: l.taxId ?? "" }));
+      await invoices.updateInvoice(s.ctx, updateInvoiceSchema.parse({ id: d.id, customerId: sibm.id, customerOrderRef: d.customerOrderRef ?? "", lines, ...over }));
+      expect((await invoices.getInvoice(s.ctx, d.id)).lines[0]!.orderLineId).toBe(d.lines[0]!.orderLineId); // lien commande conservé
+      return invoices.issueInvoice(s.ctx, { id: d.id, installments: 1, allowOverLimit: false });
+    };
+    const i1 = await bill(28.06, { issueDate: "2025-10-31", receivedDate: "2025-11-14", servicePeriod: "2025-07" });
+    const i2 = await bill(100, { issueDate: today() });
+    expect(Number((await orders.getOrder(s.ctx, o.id)).lines[0]!.invoicedQty)).toBeCloseTo(128.06);
+    expect(invoiceSchema.safeParse({ customerId: sibm.id, issueDate: today(), servicePeriod: "2025-13", lines: [gravel] }).success).toBe(false);
+    await payments.recordPayment(s.ctx, { invoiceId: i1.id, amount: 100000, method: "BANK_TRANSFER", date: today() } as never);
+
+    const report = async (q: Record<string, string>) => (await buildReport(s.ctx, "suivi-factures-clients", (k) => q[k])).result;
+    const r = await report({ client: sibm.id });
+    expect(r.table.title).toBe("Factures SIBM / NCC : 7903120 X");
+    expect(r.table.columns.some((c) => c.key === "customer")).toBe(false); // un seul client : colonne inutile
+    expect(r.table.columns.find((c) => c.key === "orderRef")!.label).toBe("N° BC SIBM");
+    expect(r.table.rows).toHaveLength(2);
+    // facture d'octobre 2025 à 30 jours : « Échue »
+    expect(r.table.rows[0]).toMatchObject({ number: i1.number, globalRef: "MC-2025-01", orderRef: "BCF2025-07-0249", period: "juil. 2025", ordered: 500, delivered: 28.06, remaining: 471.94, unit: "t", unitPrice: 12500, ht: 350750, tva: 63135, ttc: 413885, status: "Échue", paid: 100000, balance: 313885 });
+    expect((r.table.rows[0]!.receivedDate as Date).toISOString().slice(0, 10)).toBe("2025-11-14");
+    expect(r.table.rows[1]).toMatchObject({ number: i2.number, delivered: 100, remaining: 371.94, status: "En attente de paiement", paid: 0, balance: 1475000 });
+    expect(r.table.totals).toMatchObject({ ht: 1600750, ttc: 1888885, paid: 100000, balance: 1788885 });
+
+    // la 2e facture seule (période) garde le restant cumulé ; « non soldées » écarte les factures payées ; recherche par n° de BC client
+    expect((await report({ du: today(), au: today() })).table.rows.map((x) => x.remaining)).toEqual([371.94]);
+    await payments.recordPayment(s.ctx, { invoiceId: i1.id, amount: 313885, method: "BANK_TRANSFER", date: today() } as never);
+    expect((await report({ vue: "non-soldees" })).table.rows.map((x) => x.number)).toEqual([i2.number]);
+    expect((await report({})).table.rows.find((x) => x.number === i1.number)).toMatchObject({ customer: "SIBM", status: "Payée", balance: 0 });
+    expect((await invoices.listInvoices(s.ctx, { q: "0249", skip: 0, take: 10 })).total).toBe(2);
+    expect((await orders.listOrders(s.ctx, { q: "BCF2025-07", skip: 0, take: 10 })).rows.map((x) => x.id)).toEqual([o.id]);
+
+    // isolation : une autre entreprise ne voit rien, même en passant l'identifiant du client
+    const B = await setup();
+    expect((await buildReport(B.ctx, "suivi-factures-clients", (k) => ({ client: sibm.id } as Record<string, string>)[k])).result.table.rows).toHaveLength(0);
+  });
+});
+
 describe("ISOLATION des ventes", () => {
   it("aucun accès, paiement, avoir ou conversion sur les documents d'une autre entreprise", async () => {
     const A = await setup();
