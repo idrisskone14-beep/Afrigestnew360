@@ -2,6 +2,7 @@ import "server-only";
 import type { ExportTable } from "@/core/export/table";
 import { d, type Decimal } from "@/core/money";
 import type { TenantContext } from "@/core/tenant/context";
+import { fmtMonth } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 import { defaultFiscalYear, incomeStatement } from "@/modules/accounting/reports";
 import { siteSummary } from "@/modules/construction/service";
@@ -10,6 +11,7 @@ import { fineAnalytics } from "@/modules/fleet/fines";
 import { canSeePay } from "@/modules/hr/employees";
 import { stockValuation } from "@/modules/inventory/service";
 import { projectSummary } from "@/modules/projects/service";
+import { isBillOverdue } from "@/modules/purchasing/bills";
 import { dateRange } from "./filters";
 import { REPORT_MAX_ROWS, type ReportDef, type ReportFilters, type ReportResult } from "./types";
 
@@ -195,6 +197,83 @@ const treasury: ReportDef = {
     return {
       table: table(ctx, "Trésorerie par compte", [{ key: "account", label: "Compte", width: 26 }, { key: "kind", label: "Type", width: 12 }, { key: "opening", label: "Solde d'ouverture", type: "money" }, { key: "inflow", label: "Encaissements", type: "money" }, { key: "outflow", label: "Décaissements", type: "money" }, { key: "closing", label: "Solde de clôture", type: "money" }], rows, totals),
       summary: [{ label: "Trésorerie à la clôture", value: money(ctx, totals.closing) }, { label: "Encaissements", value: money(ctx, totals.inflow) }, { label: "Décaissements", value: money(ctx, totals.outflow) }, { label: "Variation", value: money(ctx, totals.inflow - totals.outflow) }],
+    };
+  },
+};
+
+// ═══ Suivi des factures fournisseur (par bon de commande) ═════
+
+const BILL_STATUS: Record<string, string> = { POSTED: "En attente de paiement", PARTIALLY_PAID: "Payée en partie", PAID: "Payée" };
+
+/**
+ * Registre des factures fournisseur, une ligne par ligne de facture, rattachée à son bon de commande :
+ * quantité commandée, facturée sur cette facture, et restant à facturer sur la ligne de commande APRÈS cette facture
+ * (cumul de toutes les factures validées de la ligne, dans l'ordre des dates — y compris celles hors période).
+ * Paiement et solde sont portés par la facture : ils figurent sur sa première ligne, pour que les totaux restent exacts.
+ */
+const billTracking: ReportDef = {
+  key: "suivi-factures-fournisseur", title: "Suivi des factures fournisseur",
+  description: "Factures fournisseur ligne à ligne avec leur bon de commande : quantités commandées, facturées et restantes, montants HT, TVA, TTC, paiement et solde.",
+  group: "Achats et stocks", module: "purchases", permission: "purchases.bill.read", defaultPeriod: "none", filters: ["period", "supplier", "project", "branch"],
+  option: { key: "view", label: "Factures", choices: [{ value: "toutes", label: "Toutes les factures" }, { value: "non-soldees", label: "Non soldées" }] },
+  async run(ctx, f) {
+    const open = ["POSTED", "PARTIALLY_PAID"] as const;
+    const list = await ctx.db.supplierBill.findMany({
+      where: { status: { in: f.view === "non-soldees" ? [...open] : [...open, "PAID"] }, billDate: dateRange(f), supplierId: f.supplierId, projectId: f.projectId, branchId: f.branchId },
+      orderBy: [{ billDate: "asc" }, { postedAt: "asc" }], take: REPORT_MAX_ROWS + 1,
+      select: {
+        id: true, number: true, supplierRef: true, billDate: true, receivedDate: true, servicePeriod: true, dueDate: true, status: true, total: true, amountPaid: true,
+        supplier: { select: { name: true } }, order: { select: { number: true } },
+        lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, description: true, unit: true, quantity: true, unitPrice: true, netAmount: true, taxAmount: true, total: true } },
+      },
+    });
+    let truncated = list.length > REPORT_MAX_ROWS;
+    const bills = list.slice(0, REPORT_MAX_ROWS);
+
+    // Lignes de commande concernées et cumul facturé facture après facture (factures validées uniquement)
+    const olIds = [...new Set(bills.flatMap((b) => b.lines.map((l) => l.orderLineId)).filter((x): x is string => Boolean(x)))];
+    const [orderLines, billed] = olIds.length ? await Promise.all([
+      ctx.db.purchaseOrderLine.findMany({ where: { id: { in: olIds } }, select: { id: true, quantity: true, order: { select: { number: true } } } }),
+      ctx.db.supplierBillLine.findMany({ where: { orderLineId: { in: olIds }, bill: { status: { in: [...open, "PAID"] } } }, select: { id: true, orderLineId: true, quantity: true, position: true, bill: { select: { billDate: true, postedAt: true } } } }),
+    ]) : [[], []];
+    const ol = new Map(orderLines.map((o) => [o.id, o]));
+    const t = (x: Date | null) => x?.getTime() ?? 0;
+    billed.sort((a, b) => t(a.bill.billDate) - t(b.bill.billDate) || t(a.bill.postedAt) - t(b.bill.postedAt) || a.position - b.position);
+    const running = new Map<string, Decimal>(), cumul = new Map<string, Decimal>();
+    for (const l of billed) { const c = (running.get(l.orderLineId!) ?? d(0)).plus(l.quantity); running.set(l.orderLineId!, c); cumul.set(l.id, c); }
+
+    const rows: ExportTable["rows"] = [];
+    for (const b of bills) {
+      const overdue = isBillOverdue(b);
+      b.lines.forEach((l, i) => {
+        const o = l.orderLineId ? ol.get(l.orderLineId) : undefined;
+        rows.push({
+          ref: b.supplierRef ?? "", number: b.number ?? "", supplier: b.supplier.name, order: o?.order.number ?? b.order?.number ?? "",
+          billDate: b.billDate, receivedDate: b.receivedDate, period: b.servicePeriod ? fmtMonth(b.servicePeriod) : "", description: l.description,
+          ordered: o ? num(o.quantity) : null, billed: d(l.quantity).toNumber(), remaining: o ? d(o.quantity).minus(cumul.get(l.id) ?? l.quantity).toNumber() : null,
+          unit: l.unit, unitPrice: num(l.unitPrice), ht: num(l.netAmount), tva: num(l.taxAmount), ttc: num(l.total),
+          status: overdue ? "Échue" : BILL_STATUS[b.status] ?? b.status,
+          paid: i === 0 ? num(b.amountPaid) : null, balance: i === 0 ? num(d(b.total).minus(b.amountPaid)) : null,
+        });
+      });
+    }
+    if (rows.length > REPORT_MAX_ROWS) { rows.length = REPORT_MAX_ROWS; truncated = true; }
+
+    const tot = { ht: num(sum(bills.flatMap((b) => b.lines.map((l) => d(l.netAmount))))), tva: num(sum(bills.flatMap((b) => b.lines.map((l) => d(l.taxAmount))))), ttc: num(sum(bills.map((b) => d(b.total)))), paid: num(sum(bills.map((b) => d(b.amountPaid)))) };
+    const balance = num(d(tot.ttc).minus(tot.paid));
+    const supplier = f.supplierId ? await ctx.db.supplier.findFirst({ where: { id: f.supplierId }, select: { name: true, taxId: true } }) : null;
+    const columns: ExportTable["columns"] = [
+      { key: "ref", label: "N° facture", width: 12, nowrap: true }, { key: "number", label: "N° interne", width: 14, nowrap: true }, ...(supplier ? [] : [{ key: "supplier", label: "Fournisseur", width: 18 }]),
+      { key: "order", label: "N° BC", width: 16, nowrap: true }, { key: "billDate", label: "Date d'émission", type: "date", width: 11 }, { key: "receivedDate", label: "Date de réception", type: "date", width: 11 },
+      { key: "period", label: "Période", width: 10, nowrap: true }, { key: "description", label: "Désignation", width: 32 },
+      { key: "ordered", label: "Qté cmdée", type: "number", width: 10 }, { key: "billed", label: "Qté facturée", type: "number", width: 10 }, { key: "remaining", label: "Qté restante", type: "number", width: 10 },
+      { key: "unit", label: "U", width: 6 }, { key: "unitPrice", label: "PU", type: "money" }, { key: "ht", label: "MT HT", type: "money" }, { key: "tva", label: "MT TVA", type: "money" }, { key: "ttc", label: "MT TTC", type: "money" },
+      { key: "status", label: "Statut", width: 20 }, { key: "paid", label: "Paiement", type: "money" }, { key: "balance", label: "Solde", type: "money" },
+    ];
+    const title = supplier ? `Factures ${supplier.name}${supplier.taxId ? ` / NCC : ${supplier.taxId}` : ""}` : "Suivi des factures fournisseur";
+    return {
+      table: table(ctx, title, columns, rows, { ht: tot.ht, tva: tot.tva, ttc: tot.ttc, paid: tot.paid, balance }), truncated,
+      summary: [{ label: "Factures", value: String(bills.length) }, { label: "Total TTC", value: money(ctx, tot.ttc) }, { label: "Déjà payé", value: money(ctx, tot.paid) }, { label: "Solde à payer", value: money(ctx, balance) }],
     };
   },
 };
@@ -418,7 +497,7 @@ const sites: ReportDef = {
   },
 };
 
-export const REPORTS: ReportDef[] = [sales, revenue, commercial, receivables, expenses, result, treasury, payables, stock, hr, projects, fleet, fines, sites];
+export const REPORTS: ReportDef[] = [sales, revenue, commercial, receivables, expenses, result, treasury, payables, billTracking, stock, hr, projects, fleet, fines, sites];
 export const REPORT_BY_KEY = new Map(REPORTS.map((r) => [r.key, r]));
 
 export type { ReportResult };

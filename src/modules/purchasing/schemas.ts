@@ -64,6 +64,10 @@ export const supplierBillSchema = z.object({
   supplierRef: text(60),
   billDate: dateStr,
   dueDate: optDate,
+  /** Date de réception (dépôt) de la facture. */
+  receivedDate: optDate,
+  /** Période facturée : mois AAAA-MM (ex. 2025-10). */
+  servicePeriod: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Période invalide (mois attendu)").optional().or(z.literal("")),
   notes: text(3000),
   costCenterId: emptyOr(uuid).optional(),
   branchId: emptyOr(uuid).optional(),

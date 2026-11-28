@@ -8,7 +8,8 @@ import { productSchema } from "@/modules/inventory/schemas";
 import * as bills from "@/modules/purchasing/bills";
 import * as proc from "@/modules/purchasing/procurement";
 import * as sup from "@/modules/purchasing/suppliers";
-import { purchaseOrderSchema, purchaseRequestSchema, supplierBillSchema, supplierSchema } from "@/modules/purchasing/schemas";
+import { purchaseOrderSchema, purchaseRequestSchema, supplierBillSchema, supplierSchema, updateSupplierBillSchema } from "@/modules/purchasing/schemas";
+import { buildReport } from "@/modules/reports/service";
 import { addMember, ctxFor, makeCompany } from "../helpers";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -251,6 +252,53 @@ describe("commande → réception → facture → paiement", () => {
     const d3 = await approvedPO(s);
     await proc.cancelOrder(s.ctx, d3.id);
     expect((await proc.getOrder(s.ctx, d3.id)).status).toBe("CANCELLED");
+  });
+});
+
+describe("suivi des factures fournisseur (par bon de commande)", () => {
+  it("date de réception, période, lien commande conservé à la modification, quantités restantes cumulées, paiement et solde", async () => {
+    const s = await setup();
+    const o = await approvedPO(s, [s.line({ description: "tp de gravier (YAKRO-PK23)", unit: "t", quantity: 500, unitPrice: 12500 })]);
+    const rate = Number(s.tax.rate);
+
+    // 1re facture : 28,06 t livrées, saisies depuis la commande puis complétées (n° fournisseur, réception, période)
+    await receive(s, o.id, 28.06);
+    const d1 = await bills.getBill(s.ctx, (await bills.createBillFromOrder(s.ctx, o.id)).id);
+    const lines = d1.lines.map((l) => ({ productId: l.productId ?? "", description: l.description, unit: l.unit, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: 0, taxId: l.taxId ?? "" }));
+    await bills.updateBill(s.ctx, updateSupplierBillSchema.parse({ id: d1.id, supplierId: s.supplier.id, supplierRef: "340", billDate: "2025-10-31", receivedDate: "2025-11-14", servicePeriod: "2025-07", lines }));
+    const b1 = await bills.getBill(s.ctx, d1.id);
+    expect(b1.lines[0]!.orderLineId).toBe((await proc.getOrder(s.ctx, o.id)).lines[0]!.id); // lien commande conservé
+    expect(b1.servicePeriod).toBe("2025-07");
+    expect(b1.receivedDate?.toISOString().slice(0, 10)).toBe("2025-11-14");
+    await bills.postBill(s.ctx, b1.id);
+    expect(updateSupplierBillSchema.safeParse({ id: d1.id, supplierId: s.supplier.id, billDate: "2025-10-31", servicePeriod: "2025-13", lines }).success).toBe(false); // mois invalide
+
+    // 2e facture sur la même ligne : 100 t de plus
+    await receive(s, o.id, 100);
+    const b2 = await bills.postBill(s.ctx, (await bills.createBillFromOrder(s.ctx, o.id)).id);
+    expect(Number((await proc.getOrder(s.ctx, o.id)).lines[0]!.billedQty)).toBeCloseTo(128.06);
+    await bills.recordSupplierPayment(s.ctx, { billId: b1.id, amount: 100000, method: "BANK_TRANSFER", date: today() } as never);
+
+    const report = async (q: Record<string, string>) => (await buildReport(s.ctx, "suivi-factures-fournisseur", (k) => q[k])).result;
+    const r = await report({ fournisseur: s.supplier.id }); // facture d'octobre 2025 à 30 jours : « Échue »
+    expect(r.table.title).toBe("Factures Cimenterie du Golfe");
+    expect(r.table.columns.some((c) => c.key === "supplier")).toBe(false); // un seul fournisseur : colonne inutile
+    const ht1 = 350750, tva1 = Math.round((ht1 * rate) / 100);
+    expect(r.table.rows).toHaveLength(2);
+    expect(r.table.rows[0]).toMatchObject({ ref: "340", order: o.number, period: "juil. 2025", ordered: 500, billed: 28.06, remaining: 471.94, unit: "t", unitPrice: 12500, ht: ht1, tva: tva1, ttc: ht1 + tva1, status: "Échue", paid: 100000, balance: ht1 + tva1 - 100000 });
+    expect((r.table.rows[0]!.receivedDate as Date).toISOString().slice(0, 10)).toBe("2025-11-14");
+    expect(r.table.rows[1]).toMatchObject({ number: b2.number, ordered: 500, billed: 100, remaining: 371.94, status: "En attente de paiement", paid: 0 });
+    expect(r.table.totals).toMatchObject({ ht: ht1 + 1250000, paid: 100000 });
+
+    // la 2e facture seule (période) garde le restant cumulé ; « non soldées » écarte les factures payées
+    expect((await report({ du: today(), au: today() })).table.rows.map((x) => x.remaining)).toEqual([371.94]);
+    await bills.recordSupplierPayment(s.ctx, { billId: b1.id, amount: ht1 + tva1 - 100000, method: "BANK_TRANSFER", date: today() } as never);
+    expect((await report({ vue: "non-soldees" })).table.rows.map((x) => x.number)).toEqual([b2.number]);
+    expect((await report({})).table.rows[0]).toMatchObject({ supplier: "Cimenterie du Golfe", status: "Payée", balance: 0 });
+
+    // isolation : une autre entreprise ne voit rien, même en passant l'identifiant du fournisseur
+    const B = await setup();
+    expect((await buildReport(B.ctx, "suivi-factures-fournisseur", (k) => ({ fournisseur: s.supplier.id } as Record<string, string>)[k])).result.table.rows).toHaveLength(0);
   });
 });
 

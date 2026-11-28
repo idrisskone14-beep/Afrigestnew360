@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AppError } from "@/core/errors";
 import { num } from "@/core/money";
 import { requirePagePermission } from "@/core/tenant/guards";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtMonth } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 import { cancelBillAction, cancelSupplierPaymentAction, deleteBillAction, postBillAction } from "@/modules/purchasing/actions";
 import { billBalance, getBill, isBillOverdue } from "@/modules/purchasing/bills";
@@ -41,7 +41,7 @@ export default async function BillDetailPage({ params }: { params: Promise<{ id:
         crumbs={[{ label: "Factures fournisseur", href: "/app/purchases/factures" }, { label: b.number ?? "Brouillon" }]}
         title={b.number ? `Facture ${b.number}` : "Facture fournisseur (brouillon)"}
         badges={<Status value={overdue ? "OVERDUE" : b.status} />}
-        subtitle={<>De <Link href={`/app/purchases/fournisseurs/${b.supplierId}`} className="text-foreground hover:text-brand">{b.supplier.name}</Link>{b.supplierRef ? ` · réf. fournisseur ${b.supplierRef}` : ""} · {fmtDate(b.billDate)} · échéance {fmtDate(b.dueDate)}{b.order ? <> · <Link href={`/app/purchases/commandes/${b.order.id}`} className="text-brand hover:underline">{b.order.number}</Link></> : null}</>}
+        subtitle={<>De <Link href={`/app/purchases/fournisseurs/${b.supplierId}`} className="text-foreground hover:text-brand">{b.supplier.name}</Link>{b.supplierRef ? ` · réf. fournisseur ${b.supplierRef}` : ""} · {fmtDate(b.billDate)}{b.receivedDate ? ` · reçue le ${fmtDate(b.receivedDate)}` : ""}{b.servicePeriod ? ` · période ${fmtMonth(b.servicePeriod)}` : ""} · échéance {fmtDate(b.dueDate)}{b.order ? <> · <Link href={`/app/purchases/commandes/${b.order.id}`} className="text-brand hover:underline">{b.order.number}</Link></> : null}</>}
         actions={ctx.can("purchases.bill.update") && b.status === "DRAFT" ? <Button variant="outline" asChild><Link href={`/app/purchases/factures/${b.id}/modifier`}><Pencil className="size-4" /> Modifier</Link></Button> : undefined}
       />
 

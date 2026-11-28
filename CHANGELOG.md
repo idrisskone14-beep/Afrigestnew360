@@ -2,6 +2,14 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Achats : suivi des factures fournisseur par bon de commande (2026-11)
+- **Nouveau rapport « Suivi des factures fournisseur »** (Rapports › Achats et stocks, raccourcis depuis la fiche fournisseur et la liste des factures) : une ligne par ligne de facture validée avec n° de facture du fournisseur, n° interne, n° de bon de commande, dates d'émission et de réception, période, désignation, quantités commandée / facturée / restante, unité, PU, montants HT, TVA, TTC, statut (dont « Échue »), paiement et solde. Filtres : dates, fournisseur, projet, agence, « non soldées ». Exports Excel, CSV et PDF ; filtré sur un fournisseur, le titre reprend son nom et son NCC.
+- **Quantité restante cumulée** : reste à facturer sur la ligne de commande après chaque facture, en tenant compte de toutes les factures validées de cette ligne (y compris hors période affichée).
+- **Facture fournisseur : date de réception et période facturée** (mois), saisies dans le formulaire et affichées sur la facture.
+- **Correction** : modifier un brouillon de facture créé depuis une commande ne perd plus son lien avec les lignes de la commande (quantités facturées et suivi par bon de commande conservés).
+- Rapports à l'écran : montants, quantités, dates et numéros de pièce ne sont plus coupés sur plusieurs lignes.
+- Migration `supplier_bill_tracking` (colonnes facultatives).
+
 ## RH : liaison avec la paie, alertes, rapports (2026-11)
 - **Liaison RH → paie, désactivée par défaut** (Paie › Éléments RH) : permissions non rémunérées, absences marquées « retenue sur salaire », heures supplémentaires (taux affecté, heures de référence à fixer), retenue mensuelle des avances. Aperçu avant validation ; consommation enregistrée seulement à la validation de la campagne, défaite à son annulation ; jamais de double paiement ni de double déduction. Les arrêts maladie ne sont jamais retenus.
 - **Alertes et échéances** et **Rapports RH** (rapport mensuel consolidé, soldes de congés, exports) ; **historique des droits à congés** dans la fiche salarié.

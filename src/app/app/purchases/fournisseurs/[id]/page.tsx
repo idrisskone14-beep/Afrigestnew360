@@ -3,9 +3,10 @@ import { EntityDocuments } from "@/modules/documents/ui/entity-documents";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { Archive, Mail, MapPin, Phone } from "lucide-react";
+import { Archive, FileSpreadsheet, Mail, MapPin, Phone } from "lucide-react";
 import { ActionButton } from "@/components/app/action-button";
 import { Status, StatusBadge } from "@/components/app/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppError } from "@/core/errors";
 import { num } from "@/core/money";
@@ -15,6 +16,8 @@ import { countryName, formatMoney } from "@/lib/reference-data";
 import { archiveSupplierAction } from "@/modules/purchasing/actions";
 import { billBalance, isBillOverdue } from "@/modules/purchasing/bills";
 import { getSupplier } from "@/modules/purchasing/suppliers";
+import { REPORT_BY_KEY } from "@/modules/reports/catalog";
+import { canRunReport } from "@/modules/reports/service";
 import { SupplierFormDialog } from "@/modules/purchasing/ui/supplier-form";
 
 export const metadata: Metadata = { title: "Fiche fournisseur" };
@@ -27,6 +30,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
   const cur = ctx.company.currency;
   const canOrders = ctx.can("purchases.order.read");
   const canBills = ctx.can("purchases.bill.read");
+  const canTracking = canRunReport(ctx, REPORT_BY_KEY.get("suivi-factures-fournisseur")!);
   const [orders, bills] = await Promise.all([
     canOrders ? ctx.db.purchaseOrder.findMany({ where: { supplierId: id }, orderBy: { createdAt: "desc" }, take: 8 }) : Promise.resolve([]),
     canBills ? ctx.db.supplierBill.findMany({ where: { supplierId: id }, orderBy: { billDate: "desc" }, take: 50 }) : Promise.resolve([]),
@@ -42,7 +46,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           <p className="text-sm text-muted-foreground"><Link href="/app/purchases/fournisseurs" className="hover:text-foreground">Fournisseurs</Link> / {s.code}</p>
           <h2 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{s.name} <StatusBadge tone={s.isActive ? "success" : "neutral"}>{s.isActive ? "Actif" : "Inactif"}</StatusBadge></h2>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {canTracking && <Button asChild variant="outline"><Link href={`/app/reports/suivi-factures-fournisseur?fournisseur=${s.id}`}><FileSpreadsheet className="size-4" /> Suivi des factures</Link></Button>}
           {ctx.can("purchases.supplier.update") && (
             <SupplierFormDialog supplierId={s.id} isActive={s.isActive} initial={{ name: s.name, email: s.email ?? "", phone: s.phone ?? "", address: s.address ?? "", city: s.city ?? "", country: s.country ?? "", taxId: s.taxId ?? "", rccm: s.rccm ?? "", paymentTermsDays: s.paymentTermsDays, notes: s.notes ?? "" }} />
           )}
