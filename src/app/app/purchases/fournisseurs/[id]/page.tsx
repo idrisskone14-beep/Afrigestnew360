@@ -11,7 +11,7 @@ import { AppError } from "@/core/errors";
 import { num } from "@/core/money";
 import { requirePagePermission } from "@/core/tenant/guards";
 import { fmtDate } from "@/lib/format";
-import { countryName, formatMoney } from "@/lib/reference-data";
+import { countryName, formatMoney, taxIdName } from "@/lib/reference-data";
 import { archiveSupplierAction } from "@/modules/purchasing/actions";
 import { billBalance, isBillOverdue } from "@/modules/purchasing/bills";
 import { getSupplier } from "@/modules/purchasing/suppliers";
@@ -44,7 +44,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
         </div>
         <div className="flex gap-2">
           {ctx.can("purchases.supplier.update") && (
-            <SupplierFormDialog supplierId={s.id} isActive={s.isActive} initial={{ name: s.name, email: s.email ?? "", phone: s.phone ?? "", address: s.address ?? "", city: s.city ?? "", country: s.country ?? "", taxId: s.taxId ?? "", rccm: s.rccm ?? "", paymentTermsDays: s.paymentTermsDays, notes: s.notes ?? "" }} />
+            <SupplierFormDialog supplierId={s.id} isActive={s.isActive} defaultCountry={ctx.company.country} initial={{ name: s.name, email: s.email ?? "", phone: s.phone ?? "", address: s.address ?? "", city: s.city ?? "", country: s.country ?? "", taxId: s.taxId ?? "", rccm: s.rccm ?? "", paymentTermsDays: s.paymentTermsDays, notes: s.notes ?? "" }} />
           )}
           {ctx.can("purchases.supplier.delete") && <ActionButton action={archiveSupplierAction} input={{ id: s.id }} label="Archiver" icon={<Archive className="size-4" />} variant="outline" className="text-destructive hover:text-destructive" success="Fournisseur archivé" redirectTo="/app/purchases/fournisseurs" confirm={{ title: `Archiver ${s.name} ?`, description: "Le fournisseur disparaît des listes mais son historique est conservé. L'archivage est refusé s'il reste des factures à payer.", confirmLabel: "Archiver" }} />}
         </div>
@@ -70,7 +70,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
           <CardHeader><CardTitle className="text-base">Conditions</CardTitle></CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
             <Info label="Délai de paiement">{s.paymentTermsDays} jours</Info>
-            <Info label="Identifiant fiscal">{s.taxId ?? "—"}</Info>
+            <Info label={taxIdName(s.country || ctx.company.country)}>{s.taxId ?? "—"}</Info>
             <Info label="RCCM">{s.rccm ?? "—"}</Info>
             <Info label="Fournisseur depuis">{fmtDate(s.createdAt)}</Info>
           </CardContent>

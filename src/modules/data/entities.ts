@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { d } from "@/core/money";
+import { currencyDecimals, d } from "@/core/money";
 import { NUMBERING_DEFAULTS } from "@/core/numbering";
 import type { TenantContext } from "@/core/tenant/context";
 import { COUNTRIES } from "@/lib/reference-data";
@@ -14,12 +14,14 @@ import { employeeSchema } from "@/modules/hr/schemas";
 import { movementSchema, productSchema } from "@/modules/inventory/schemas";
 import * as inventory from "@/modules/inventory/service";
 import { supplierSchema } from "@/modules/purchasing/schemas";
+import { recordPayment } from "@/modules/sales/payments";
+import { paymentSchema } from "@/modules/sales/schemas";
 import * as suppliers from "@/modules/purchasing/suppliers";
 import { createOpeningBill, createOpeningInvoice } from "./opening";
 import { normHeader, parseBool, parseDateText, parseNumber } from "./parse";
 
 type Ctx = TenantContext;
-export const IMPORT_ENTITIES = ["customers", "suppliers", "employees", "products", "stock", "invoices", "bills", "ledger", "entries"] as const;
+export const IMPORT_ENTITIES = ["customers", "suppliers", "employees", "products", "stock", "invoices", "payments", "bills", "ledger", "entries"] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 export const isImportEntity = (v: string): v is ImportEntity => (IMPORT_ENTITIES as readonly string[]).includes(v);
 
@@ -111,7 +113,7 @@ const CUSTOMER_FIELDS: FieldDef[] = [
   { key: "address", label: "Adresse", aliases: ["adresse", "address", "rue"] },
   { key: "city", label: "Ville", aliases: ["ville", "city", "localite"] },
   { key: "country", label: "Pays", aliases: ["pays", "country"] },
-  { key: "taxId", label: "Identifiant fiscal", aliases: ["identifiantfiscal", "nif", "ncc", "numerocontribuable", "taxid", "tva"] },
+  { key: "taxId", label: "NCC / identifiant fiscal", aliases: ["identifiantfiscal", "idfiscal", "nif", "ncc", "ninea", "ifu", "niu", "numerocontribuable", "taxid", "tva"] },
   { key: "rccm", label: "RCCM", aliases: ["rccm", "registredecommerce"] },
   { key: "website", label: "Site web", aliases: ["siteweb", "site", "website", "url"] },
   { key: "paymentTermsDays", label: "Délai de paiement (jours)", aliases: ["delaidepaiement", "delai", "delaij", "echeance", "paymentterms", "joursdepaiement"] },
@@ -420,6 +422,109 @@ const billsDef: EntityDef = {
   create: (ctx, input) => createOpeningBill(ctx, input),
 };
 
+// ═══ Paiements clients ════════════════════════════════════════
+
+const PAYMENT_FIELDS: FieldDef[] = [
+  { key: "invoice", label: "N° de facture FNE", required: true, hint: "Numéro FNE de la facture (ou son numéro Global Gest)", aliases: ["numerodefacturefne", "numerofacturefne", "nfacturefne", "facturefne", "numerofne", "nfne", "referencefne", "fne", "numerodefacture", "numerofacture", "nfacture", "facture", "referencefacture", "invoice", "invoicenumber"] },
+  { key: "amount", label: "Montant payé", required: true, aliases: ["montant", "montantpaye", "montantregle", "montantencaisse", "encaissement", "reglement", "paiement", "somme", "amount"] },
+  { key: "date", label: "Date du paiement", required: true, aliases: ["date", "datedupaiement", "datepaiement", "datedereglement", "datereglement", "dateencaissement", "datevaleur", "paymentdate"] },
+  { key: "method", label: "Mode de paiement", hint: "Virement, chèque, espèces, mobile money, carte ; vide = autre", aliases: ["modedepaiement", "modepaiement", "mode", "moyendepaiement", "modedereglement", "modereglement", "typedepaiement", "method"] },
+  { key: "reference", label: "Référence du paiement", hint: "N° de chèque, de virement…", aliases: ["referencedupaiement", "referencepaiement", "reference", "ref", "numerodecheque", "numerocheque", "ncheque", "numerodevirement", "numerovirement", "nvirement", "referencebancaire"] },
+  { key: "account", label: "Compte encaisseur (nom)", hint: "Banque ou caisse, tel qu'il est nommé dans Finance", aliases: ["compte", "comptedetresorerie", "compteencaisseur", "banque", "caisse", "account"] },
+  { key: "notes", label: "Notes", aliases: ["notes", "note", "commentaire", "commentaires", "observation", "observations"] },
+];
+
+/** Mode de paiement d'un fichier (français, anglais ou libellé FNE) → valeur de l'application ; vide = « autre ». */
+export function paymentMethodOf(raw: string): "CASH" | "BANK_TRANSFER" | "CHEQUE" | "MOBILE_MONEY" | "CARD" | "OTHER" | null {
+  const k = key(raw);
+  if (!k || k === "autre" || k === "other" || k === "deferred") return "OTHER";
+  if (["especes", "espece", "cash", "caisse", "liquide", "numeraire"].includes(k)) return "CASH";
+  if (k.startsWith("virement") || ["vir", "transfer", "banktransfer", "bank"].includes(k)) return "BANK_TRANSFER";
+  if (k.startsWith("cheque") || ["chq", "check"].includes(k)) return "CHEQUE";
+  if (k.includes("mobile") || k.includes("money") || ["momo", "wave", "orange", "mtn", "moov", "flooz"].some((m) => k.startsWith(m))) return "MOBILE_MONEY";
+  if (k.startsWith("carte") || ["cb", "card", "tpe"].includes(k)) return "CARD";
+  return null;
+}
+
+type PayInvoice = { id: string; number: string; status: string; balance: number; currency: string };
+const payKey = (invoiceId: string, date: string, amount: number, ref: string) => `${invoiceId}|${date}|${amount}|${low(ref)}`;
+/** Paiement déjà enregistré : même facture, date et référence, montant à l'arrondi de la devise près (un règlement au franc près d'un solde à centimes est enregistré au centime). */
+const paidKey = (invoiceId: string, date: string, ref: string) => `${invoiceId}|${date}|${low(ref)}`;
+
+const paymentsDef: EntityDef = {
+  key: "payments", label: "Paiements clients (par n° de facture FNE)", module: "sales", permission: "finance.payment.create",
+  note: "Chaque ligne est rattachée à la facture dont le numéro FNE (ou le numéro Global Gest) figure dans le fichier, puis enregistrée comme un paiement saisi à la main : la facture passe « payée » ou « payée en partie ». Une ligne déjà enregistrée (même facture, date, montant et référence) est ignorée ; un montant supérieur au reste à payer est refusé.",
+  fields: PAYMENT_FIELDS,
+  sample: ["1507399G26000000573", "249169", "05/12/2026", "Virement", "VIR-2026-1205", "Banque principale", "Règlement SIBM"],
+  async loadLookups(ctx) {
+    const [invoices, payments, accounts] = await Promise.all([
+      ctx.db.invoice.findMany({ where: { status: { in: ["ISSUED", "PARTIALLY_PAID", "PAID", "DRAFT", "CANCELLED"] } }, select: { id: true, number: true, fneReference: true, status: true, total: true, amountPaid: true, creditedAmount: true, currency: true } }),
+      ctx.db.payment.findMany({ where: { direction: "IN", status: { not: "CANCELLED" }, invoiceId: { not: null } }, select: { invoiceId: true, date: true, amount: true, reference: true } }),
+      ctx.db.financeAccount.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, name: true } }),
+    ]);
+    const byRef = new Map<string, PayInvoice>();
+    for (const i of invoices) {
+      const inv = { id: i.id, number: i.number ?? i.fneReference ?? "", status: i.status, balance: d(i.total).minus(i.amountPaid).minus(i.creditedAmount).toNumber(), currency: i.currency };
+      // le numéro FNE l'emporte : une facture certifiée depuis Global Gest porte les deux numéros
+      if (i.number && !byRef.has(low(i.number))) byRef.set(low(i.number), inv);
+      if (i.fneReference) byRef.set(low(i.fneReference), inv);
+    }
+    return {
+      invoices: byRef,
+      existing: payments.reduce((m, p) => {
+        const k = paidKey(p.invoiceId!, p.date.toISOString().slice(0, 10), p.reference ?? "");
+        return m.set(k, [...(m.get(k) ?? []), d(p.amount).toNumber()]);
+      }, new Map<string, number[]>()),
+      matched: new Set<string>(),
+      accounts: byName(accounts.map((a) => ({ id: a.id, name: a.name, terms: 0 }))),
+      planned: new Map<string, number>(),
+      /** lignes déjà comptées dans `planned` : une ligne répétée est signalée « doublon » par l'import, sans être recomptée */
+      counted: new Set<string>(),
+    };
+  },
+  prepare(_ctx, v, lk) {
+    const errors: string[] = [];
+    const ref = (v.invoice ?? "").trim();
+    const inv: PayInvoice | undefined = ref ? lk.invoices.get(low(ref)) : undefined;
+    if (!ref) errors.push("N° de facture FNE : valeur requise.");
+    else if (!inv) errors.push(`Facture « ${ref} » introuvable dans les ventes : vérifiez le numéro, ou intégrez d'abord le registre FNE (Ventes › Registre FNE).`);
+    const amount = num(v.amount ?? "", "Montant payé", errors);
+    if (!v.amount) errors.push("Montant payé : valeur requise.");
+    else if (typeof amount === "number" && amount <= 0) errors.push("Montant payé : un montant positif est attendu.");
+    const day = date(v.date ?? "", "Date du paiement", errors);
+    if (!v.date) errors.push("Date du paiement : valeur requise.");
+    const method = paymentMethodOf(v.method ?? "");
+    if (!method) errors.push(`Mode de paiement : « ${v.method} » non reconnu (virement, chèque, espèces, mobile money, carte).`);
+    const reference = (v.reference ?? "").trim().slice(0, 100);
+    let accountId = "";
+    const accountName = (v.account ?? "").trim();
+    if (accountName) {
+      const found: Party[] = lk.accounts.get(key(accountName)) ?? [];
+      if (found.length !== 1) errors.push(`Compte encaisseur « ${accountName} » ${found.length ? "ambigu (plusieurs comptes portent ce nom)" : "introuvable dans Finance"}.`);
+      else accountId = found[0]!.id;
+    }
+    const identity = inv && typeof amount === "number" ? payKey(inv.id, day, amount, reference) : `?|${ref}|${v.amount}|${v.date}`;
+    if (errors.length > 0 || !inv || typeof amount !== "number" || !method) return { errors, identity };
+    const input = { invoiceId: inv.id, amount, method, date: day, reference, accountId, notes: (v.notes ?? "").trim().slice(0, 500) };
+    const tolerance = currencyDecimals(inv.currency) === 0 ? 0.999 : 0.005;
+    if ((lk.existing.get(paidKey(inv.id, day, reference)) ?? []).some((a: number) => Math.abs(a - amount) <= tolerance)) { lk.matched.add(identity); return { input, errors, identity }; } // déjà enregistré : ignoré
+    if (lk.counted.has(identity)) return { input, errors, identity }; // répété dans le fichier : signalé « doublon » par l'import
+    if (inv.status === "DRAFT") errors.push(`Facture ${inv.number} : encore en brouillon, émettez-la avant d'y enregistrer un paiement.`);
+    else if (inv.status === "CANCELLED") errors.push(`Facture ${inv.number} : annulée.`);
+    else if (inv.status === "PAID" || inv.balance <= 0) errors.push(`Facture ${inv.number} : déjà soldée.`);
+    else {
+      // plusieurs paiements d'une même facture dans le fichier : leur somme ne doit pas dépasser le reste à payer
+      const planned = (lk.planned.get(inv.id) ?? 0) + amount;
+      // FCFA : un solde à centimes (facture FNE) se règle avec le montant arrondi au franc (voir recordPayment)
+      if (planned > inv.balance + tolerance) errors.push(`Montant payé : dépasse le reste à payer de la facture ${inv.number} (${inv.balance.toLocaleString("fr-FR")}${planned > amount ? `, compte tenu des lignes précédentes du fichier` : ""}).`);
+      else { lk.planned.set(inv.id, planned); lk.counted.add(identity); }
+    }
+    return errors.length ? { errors, identity } : { input, errors, identity };
+  },
+  exists: (lk, p) => lk.matched.has(p.identity),
+  create: (ctx, input) => recordPayment(ctx, paymentSchema.parse(input)),
+};
+
 // ═══ Plan comptable ═══════════════════════════════════════════
 
 const LEDGER_FIELDS: FieldDef[] = [
@@ -533,7 +638,7 @@ const entriesDef: EntityDef = {
 
 export const ENTITIES: Record<ImportEntity, EntityDef> = {
   customers, suppliers: suppliersDef, employees: employeesDef, products: productsDef, stock: stockDef,
-  invoices: invoicesDef, bills: billsDef, ledger: ledgerDef, entries: entriesDef,
+  invoices: invoicesDef, payments: paymentsDef, bills: billsDef, ledger: ledgerDef, entries: entriesDef,
 };
 
 /** Importable par cet utilisateur : module actif + droit d'import + droit de création de l'entité. */

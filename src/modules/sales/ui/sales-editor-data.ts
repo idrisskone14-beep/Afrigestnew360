@@ -32,7 +32,7 @@ export async function loadSalesEditorData(ctx: TenantContext) {
   const names = listIds.length ? new Map((await ctx.db.priceList.findMany({ where: { id: { in: listIds } }, select: { id: true, name: true } })).map((l) => [l.id, l.name])) : new Map<string, string>();
   return {
     ...base,
-    customers: customers.map((c) => ({ id: c.id, name: c.name, lines: partyOf(c).lines, priceListName: c.priceListId ? names.get(c.priceListId) ?? null : null, prices: c.priceListId ? byList.get(c.priceListId) ?? {} : {} })),
+    customers: customers.map((c) => ({ id: c.id, name: c.name, lines: partyOf(c, ctx.company.country).lines, priceListName: c.priceListId ? names.get(c.priceListId) ?? null : null, prices: c.priceListId ? byList.get(c.priceListId) ?? {} : {} })),
     issuer: { name: iss.issuer.name, lines: iss.issuer.lines, footer: iss.issuer.footer, logoUrl: iss.logo ? `/api/files/logo/${ctx.company.id}` : null },
   };
 }
@@ -64,7 +64,7 @@ async function savedPreview(ctx: TenantContext, s: SavedDoc): Promise<PreviewDat
     ...(s.numberPlaceholder ? { numberPlaceholder: s.numberPlaceholder } : {}),
     currency: s.currency,
     issuer: { name: iss.issuer.name, lines: iss.issuer.lines, footer: iss.issuer.footer, logoUrl: iss.logo ? `/api/files/logo/${ctx.company.id}` : null },
-    recipient: partyOf(s.customer),
+    recipient: partyOf(s.customer, ctx.company.country),
     dates: s.dates.map(([label, v]) => ({ label, value: v ? fmtDate(v) : "—" })),
     lines,
     totals: [

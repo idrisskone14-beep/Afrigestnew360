@@ -4,7 +4,7 @@ import { audit } from "@/core/audit";
 import type { Db } from "@/core/db/client";
 import { emit } from "@/core/events";
 import { businessRule, forbidden, notFound } from "@/core/errors";
-import { d, roundMoney } from "@/core/money";
+import { currencyDecimals, d, roundMoney } from "@/core/money";
 import { nextNumber } from "@/core/numbering";
 import type { TenantContext } from "@/core/tenant/context";
 import "@/modules/registry";
@@ -94,9 +94,13 @@ export async function recordPayment(ctx: Ctx, input: z.output<typeof paymentSche
   const inv = await ctx.db.invoice.findFirst({ where: { id: input.invoiceId } });
   if (!inv) throw notFound("Facture");
   if (inv.status !== "ISSUED" && inv.status !== "PARTIALLY_PAID") throw businessRule("Seule une facture émise et non soldée accepte un paiement.");
-  const amount = roundMoney(input.amount, inv.currency);
+  let amount = roundMoney(input.amount, inv.currency);
   if (amount.lte(0)) throw businessRule("Le montant doit être positif.");
-  if (amount.gt(invoiceBalance(inv))) throw businessRule(`Le montant dépasse le reste à payer (${formatMoney(invoiceBalance(inv).toNumber(), inv.currency)}).`);
+  // Devise sans centimes (FCFA) et solde à centimes (factures reprises de la FNE : 249 168,80) : un règlement à moins d'un franc
+  // près du solde le solde exactement, sinon la facture resterait « payée en partie » pour quelques centimes ou serait refusée.
+  const balance = invoiceBalance(inv);
+  if (currencyDecimals(inv.currency) === 0 && !balance.isInteger() && amount.minus(balance).abs().lt(1)) amount = balance;
+  if (amount.gt(balance)) throw businessRule(`Le montant dépasse le reste à payer (${formatMoney(balance.toNumber(), inv.currency)}).`);
   const validateNow = ctx.can("finance.payment.validate");
   if (input.accountId && !(await ctx.db.financeAccount.findFirst({ where: { id: input.accountId, deletedAt: null, isActive: true }, select: { id: true } }))) throw notFound("Compte");
 

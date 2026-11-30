@@ -2,6 +2,16 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Ventes : import des paiements clients par n° de facture FNE (2026-11)
+- **Nouvel import « Paiements clients »** (bouton Importer de Ventes › Paiements, ou Paramètres › Données) : chaque ligne du fichier (Excel ou CSV) est rattachée à la facture dont le **numéro FNE** (ou le numéro Global Gest) figure dans la colonne « N° de facture FNE », puis enregistrée comme un paiement saisi à la main (reçu numéroté, trésorerie, comptabilité, validation selon les droits) : la facture passe « payée » ou « payée en partie ».
+- Colonnes reconnues automatiquement : n° de facture, montant, date, mode de paiement (virement, chèque, espèces, mobile money — Orange, MTN, Moov, Wave —, carte ; libellés FNE acceptés), référence (n° de chèque, de virement), compte encaisseur (nom du compte dans Finance), notes. Modèle téléchargeable.
+- **Contrôles** avant tout enregistrement (prévisualisation ligne par ligne) : facture introuvable, en brouillon, annulée ou déjà soldée ; montant supérieur au reste à payer (y compris en cumulant plusieurs lignes d'une même facture) ; mode ou compte inconnu ; doublon dans le fichier. **Rejouable** : un paiement déjà enregistré (même facture, date, montant et référence) est ignoré.
+- **Correction (FCFA)** : une facture à centimes (factures reprises de la FNE, ex. 249 168,80) se solde avec un règlement au franc près (249 169 ou 249 168), à la saisie comme à l'import ; auparavant le paiement était refusé ou la facture restait « payée en partie » pour quelques centimes.
+
+## « NCC » à la place d'« identifiant fiscal » (2026-11)
+- Partout où l'appli parlait d'« identifiant fiscal », elle affiche désormais le sigle du pays : **NCC** en Côte d'Ivoire (NINEA au Sénégal, IFU au Burkina Faso et au Bénin, NIU au Cameroun, NIF au Mali, au Togo et au Niger ; « Identifiant fiscal » pour un pays sans sigle connu). Concerné : fiches et formulaires clients et fournisseurs, paramètres de l'entreprise, assistant de paramétrage, création de compte, exports Excel des clients et fournisseurs, et coordonnées du client ou du fournisseur sur les PDF et l'aperçu des documents (« NCC 7903120 X » au lieu de « ID fiscal 7903120 X »).
+- Le sigle suit le pays du tiers s'il est renseigné (un fournisseur sénégalais garde son NINEA), sinon celui de l'entreprise. L'import Excel reconnaît aussi les colonnes « NINEA », « IFU », « NIU » ou « ID fiscal ».
+
 ## Achats : factures FNE reçues (2026-11)
 - **Nouvelle page Achats › Factures FNE reçues** (et bouton sur la liste des factures fournisseur) : on y charge l'export Excel des factures **reçues** de l'espace FNE (colonnes « Entreprise » et « NCC de l'entreprise »). Les fournisseurs sont rapprochés par NCC puis par nom, les manquants créés ; chaque facture devient une facture fournisseur (n° interne et n° fournisseur = numéro FNE, la numérotation de l'entreprise n'est pas consommée).
 - **Montants** : remise déduite, décimales parasites arrondies au franc, timbre de quittance (net à payer au-delà du TTC) sur une ligne à part. **Payé / à payer** : mode de paiement « espèces » → payée ; sinon à payer, échéance lue dans les mentions ou le pied de page du fournisseur (« ÉCHÉANCE jj/mm/aaaa »), à défaut selon son délai de paiement.

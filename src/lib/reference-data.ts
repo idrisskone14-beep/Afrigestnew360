@@ -68,6 +68,8 @@ export const countryName = (code: string) => COUNTRIES.find((c) => c.code === co
 /** Sigle de l'identifiant fiscal selon le pays (NCC en Côte d'Ivoire, NINEA au Sénégal…) ; « ID fiscal » à défaut. */
 const TAX_ID_LABELS: Record<string, string> = { CI: "NCC", SN: "NINEA", BF: "IFU", BJ: "IFU", CM: "NIU", ML: "NIF", TG: "NIF", NE: "NIF" };
 export const taxIdLabel = (country: string) => TAX_ID_LABELS[country] ?? "ID fiscal";
+/** Libellé du champ « identifiant fiscal » : le sigle du pays (NCC en Côte d'Ivoire…), « Identifiant fiscal » s'il est inconnu. */
+export const taxIdName = (country?: string | null) => (country && TAX_ID_LABELS[country]) || "Identifiant fiscal";
 
 /** Formate un montant dans la devise de l'entreprise (FCFA sans décimales). */
 export function formatMoney(amount: number | string, currency = "XOF", locale = "fr-FR"): string {

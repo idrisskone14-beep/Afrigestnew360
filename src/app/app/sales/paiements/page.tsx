@@ -4,6 +4,7 @@ import { Wallet } from "lucide-react";
 import { ListScope, RowBox, SelectAllBox, SelectionBar } from "@/components/app/data-list";
 import { KpiCards } from "@/components/app/kpi-cards";
 import { ListToolbar } from "@/components/app/list-kit";
+import { ImportButton } from "@/modules/data/ui/import-button";
 import { EmptyState } from "@/components/app/page-header";
 import { Pagination } from "@/components/app/pagination";
 import { Status } from "@/components/app/status-badge";
@@ -36,7 +37,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   return (
     <ListScope filename="paiements">
       <KpiCards items={kpis} />
-      <ListToolbar placeholder="N° de reçu, référence ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "PENDING", label: "En attente" }, { value: "VALIDATED", label: "Validés" }, { value: "CANCELLED", label: "Annulés" }] }, { name: "date", label: "Date", kind: "date" as const }]} />
+      <ListToolbar placeholder="N° de reçu, référence ou client…" filters={[{ name: "statut", label: "Statut", options: [{ value: "PENDING", label: "En attente" }, { value: "VALIDATED", label: "Validés" }, { value: "CANCELLED", label: "Annulés" }] }, { name: "date", label: "Date", kind: "date" as const }]}>
+        <ImportButton ctx={ctx} entity="payments" />
+      </ListToolbar>
       {pending > 0 && canValidate && <p className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm">{pending} paiement{pending > 1 ? "s" : ""} en attente de validation.</p>}
       {rows.length === 0 ? <EmptyState icon={<Wallet className="size-8" />} title="Aucun paiement" description="Les encaissements s'enregistrent depuis la fiche d'une facture émise." /> : (
         <>

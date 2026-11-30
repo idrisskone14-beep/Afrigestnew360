@@ -15,7 +15,7 @@ import {
   setupFiscalSchema, setupIdentificationSchema, setupSocialSchema,
   type SetupFiscalInput, type SetupIdentificationInput, type SetupSocialInput,
 } from "@/core/tenant/setup-schemas";
-import { ACCOUNTING_FRAMEWORKS, COUNTRIES, SECTORS, TAX_REGIMES, VAT_FREQUENCIES, taxIdLabel } from "@/lib/reference-data";
+import { ACCOUNTING_FRAMEWORKS, COUNTRIES, SECTORS, TAX_REGIMES, VAT_FREQUENCIES, taxIdName } from "@/lib/reference-data";
 import {
   completeSetupAction, saveSetupFiscalAction, saveSetupIdentificationAction, saveSetupSocialAction, skipSetupAction,
 } from "@/modules/settings/setup-actions";
@@ -197,7 +197,7 @@ function FiscalStep({ initial, country, onSaved, onSkip }: { initial: SetupFisca
   const [formError, setFormError] = useState<string | null>(null);
   const { register, control, handleSubmit, setError, formState: { errors } } = useForm<SetupFiscalInput>({ resolver: zodResolver(setupFiscalSchema), defaultValues: initial });
   const vat = useWatch({ control, name: "vatFrequency" });
-  const idLabel = taxIdLabel(country);
+  const idLabel = taxIdName(country);
   return (
     <form noValidate className="grid gap-4" onSubmit={handleSubmit((v) => start(async () => {
       setFormError(null);
@@ -212,7 +212,7 @@ function FiscalStep({ initial, country, onSaved, onSkip }: { initial: SetupFisca
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <Field label="Régime fiscal" error={errors.taxRegime?.message}><PickField control={control} name="taxRegime" items={TAX_REGIMES} /></Field>
           <Field label="Date de début d'activité" htmlFor="su-start" error={errors.activityStartDate?.message}><Input id="su-start" type="date" {...register("activityStartDate")} /></Field>
-          <Field label={`Identifiant fiscal${idLabel === "ID fiscal" ? "" : ` (${idLabel})`}`} htmlFor="su-taxId" error={errors.taxId?.message}><Input id="su-taxId" {...register("taxId")} /></Field>
+          <Field label={idLabel} htmlFor="su-taxId" error={errors.taxId?.message}><Input id="su-taxId" {...register("taxId")} /></Field>
           <Field label="Numéro de télé-déclarant (NTD)" htmlFor="su-ntd" error={errors.ntd?.message}><Input id="su-ntd" {...register("ntd")} /></Field>
           <Field label="Fréquence de déclaration de TVA" error={errors.vatFrequency?.message}><PickField control={control} name="vatFrequency" items={VAT_FREQUENCIES} /></Field>
           {vat !== "Non assujetti à la TVA" && (

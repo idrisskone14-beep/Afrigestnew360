@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FormAlert, SubmitButton, applyServerErrors } from "@/components/app/form-kit";
-import { COUNTRIES } from "@/lib/reference-data";
+import { COUNTRIES, taxIdName } from "@/lib/reference-data";
 import { createCustomerAction, updateCustomerAction } from "../actions";
 import { customerSchema, type CustomerInput } from "../schemas";
 
@@ -30,6 +30,8 @@ export function CustomerFormDialog({ customerId, initial, isActive = true, defau
     resolver: zodResolver(customerSchema),
     defaultValues: initial ?? { ...EMPTY, country: defaultCountry ?? "" },
   });
+  // sigle de l'identifiant fiscal du pays du tiers (NCC en Côte d'Ivoire), à défaut celui du pays de l'entreprise
+  const country = useWatch({ control, name: "country" });
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { reset(initial ?? { ...EMPTY, country: defaultCountry ?? "" }); setFormError(null); } }}>
@@ -76,7 +78,7 @@ export function CustomerFormDialog({ customerId, initial, isActive = true, defau
               </Select>
             )} />
           </Field>
-          <Field label="Identifiant fiscal" htmlFor="cu-tax" error={errors.taxId?.message}><Input id="cu-tax" {...register("taxId")} /></Field>
+          <Field label={taxIdName(country || defaultCountry)} htmlFor="cu-tax" error={errors.taxId?.message}><Input id="cu-tax" {...register("taxId")} /></Field>
           <Field label="RCCM" htmlFor="cu-rccm" error={errors.rccm?.message}><Input id="cu-rccm" {...register("rccm")} /></Field>
           <Field label="Délai de paiement (jours)" htmlFor="cu-terms" error={errors.paymentTermsDays?.message}><Input id="cu-terms" type="number" min={0} {...register("paymentTermsDays")} /></Field>
           {priceLists.length > 0 && (

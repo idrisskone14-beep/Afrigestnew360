@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Field, FormAlert, SubmitButton, applyServerErrors } from "@/components/app/form-kit";
 import { companySettingsSchema } from "@/core/tenant/schemas";
 import { updateCompanyAction } from "@/modules/settings/actions";
-import { COMPANY_SIZES, COUNTRIES, CURRENCIES, SECTORS, taxIdLabel } from "@/lib/reference-data";
+import { COMPANY_SIZES, COUNTRIES, CURRENCIES, SECTORS, taxIdName } from "@/lib/reference-data";
 
 type Values = z.input<typeof companySettingsSchema>;
 const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
@@ -79,9 +79,9 @@ export function CompanyForm({ initial, readOnly }: { initial: Values; readOnly: 
         <CardHeader><CardTitle className="text-base">Informations légales et fiscales</CardTitle><CardDescription>Elles composent le pied de page de vos documents (devis, factures, bons, reçus, bulletins).</CardDescription></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <Field label="RCCM" htmlFor="rccm" error={errors.rccm?.message}><Input id="rccm" disabled={readOnly} {...register("rccm")} /></Field>
-          <Field label={`Identifiant fiscal${taxIdLabel(country) === "ID fiscal" ? "" : ` (${taxIdLabel(country)})`}`} htmlFor="taxId" error={errors.taxId?.message}><Input id="taxId" disabled={readOnly} {...register("taxId")} /></Field>
+          <Field label={taxIdName(country)} htmlFor="taxId" error={errors.taxId?.message}><Input id="taxId" disabled={readOnly} {...register("taxId")} /></Field>
           <Field label="Capital social" htmlFor="shareCapital" hint="Laisser vide pour ne pas l'afficher" error={errors.shareCapital?.message}><Input id="shareCapital" type="number" min={0} disabled={readOnly} {...register("shareCapital")} /></Field>
-          <Field label="Pied de page personnalisé" htmlFor="documentFooter" className="sm:col-span-2" hint="Laisser vide pour le générer : raison sociale, forme juridique, capital, RCCM, identifiant fiscal et adresse. Rempli, ce texte le remplace." error={errors.documentFooter?.message}><Textarea id="documentFooter" rows={2} disabled={readOnly} {...register("documentFooter")} /></Field>
+          <Field label="Pied de page personnalisé" htmlFor="documentFooter" className="sm:col-span-2" hint={`Laisser vide pour le générer : raison sociale, forme juridique, capital, RCCM, ${taxIdName(country)} et adresse. Rempli, ce texte le remplace.`} error={errors.documentFooter?.message}><Textarea id="documentFooter" rows={2} disabled={readOnly} {...register("documentFooter")} /></Field>
         </CardContent>
       </Card>
 

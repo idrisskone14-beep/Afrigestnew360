@@ -36,7 +36,7 @@ Légende : ✅ vérifié · ⬜ à faire · ❌ anomalie (voir la note).
 | C2 | Inscription d'un compte de test (mode e-mail) | e-mail de vérification reçu, lien valable | ⬜ |
 | C3 | Inscription en mode « validation » : le Super Admin valide | e-mail de validation reçu, connexion possible | ⬜ |
 | C4 | Assistant de création d'entreprise (10 étapes), logo PNG | entreprise créée, logo affiché dans l'en-tête | ⬜ |
-| C5 | Paramètres → Entreprise : capital social, RCCM, identifiant fiscal, pied de page personnalisé | enregistré ; visible sur un PDF (E4) | ⬜ |
+| C5 | Paramètres → Entreprise : capital social, RCCM, NCC (identifiant fiscal), pied de page personnalisé | enregistré ; visible sur un PDF (E4) | ⬜ |
 | C6 | Inviter un second utilisateur (rôle Comptable) | e-mail d'invitation reçu, activation, droits limités | ⬜ |
 | C7 | Créer une 2ᵉ entreprise et basculer de l'une à l'autre | chaque entreprise ne voit que ses données | ⬜ |
 
