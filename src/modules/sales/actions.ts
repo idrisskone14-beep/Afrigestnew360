@@ -13,7 +13,7 @@ import { sendSalesDocument } from "./dispatch";
 import * as pay from "./payments";
 import * as qt from "./quotes";
 import {
-  creditNoteSchema, deliverySchema, idSchema, invoiceSchema, issueInvoiceSchema, orderSchema, paymentSchema, quoteSchema, quoteStatusSchema, reminderSchema,
+  creditNoteSchema, deliverySchema, idSchema, invoiceSchema, issueInvoiceSchema, groupedPaymentSchema, orderSchema, paymentSchema, quoteSchema, quoteStatusSchema, reminderSchema,
   sendDocumentSchema, shareLinkSchema, updateInvoiceSchema, updateOrderSchema, updateQuoteSchema,
 } from "./schemas";
 import { z } from "zod";
@@ -77,5 +77,6 @@ export const deleteCreditNoteAction = defineTenantAction({ input: idSchema, modu
 
 // Paiements
 export const recordPaymentAction = defineTenantAction({ input: paymentSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { const p = await pay.recordPayment(ctx, input); bust(); return { id: p.id, status: p.status }; } });
+export const recordGroupedPaymentAction = defineTenantAction({ input: groupedPaymentSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { const r = await pay.recordGroupedPayment(ctx, input); bust(); return r; } });
 export const validatePaymentAction = defineTenantAction({ input: idSchema, module: M, permission: "finance.payment.validate", handler: async ({ ctx, input }) => { await pay.validatePayment(ctx, input.id); bust(); } });
 export const cancelPaymentAction = defineTenantAction({ input: idSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { await pay.cancelPayment(ctx, input.id); bust(); } });

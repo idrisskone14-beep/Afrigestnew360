@@ -82,6 +82,18 @@ export const paymentSchema = z.object({
   accountId: emptyOr(uuid).optional(),
   notes: text(500),
 });
+/** Règlement groupé : un versement du client réparti sur plusieurs de ses factures (le montant reçu doit être entièrement réparti). */
+export const groupedPaymentSchema = z.object({
+  customerId: uuid,
+  received: z.coerce.number().positive("Montant reçu > 0").max(1e13),
+  method: paymentSchema.shape.method,
+  date: dateStr,
+  reference: text(100),
+  accountId: emptyOr(uuid).optional(),
+  notes: text(500),
+  allocations: z.array(z.object({ invoiceId: uuid, amount: z.coerce.number().positive("Montant > 0").max(1e13) })).min(1, "Affectez le règlement à au moins une facture.").max(500),
+});
+export type GroupedPaymentInput = z.input<typeof groupedPaymentSchema>;
 export const idSchema = z.object({ id: uuid });
 
 export const creditNoteSchema = z.object({
