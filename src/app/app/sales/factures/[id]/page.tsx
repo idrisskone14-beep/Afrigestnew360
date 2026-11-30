@@ -95,7 +95,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
       </Card>
 
       {i.status !== "DRAFT" && (i.status !== "CANCELLED" || i.fneStatus) && (
-        <FneStatusCard kind="invoice" doc={i} enabled={fneEnabled && i.status !== "CANCELLED"} canCertify={canUpdate} invoiceDefaults={fneDefaults} />
+        <FneStatusCard kind="invoice" doc={i} enabled={fneEnabled && i.status !== "CANCELLED"} canCertify={canUpdate} invoiceDefaults={fneDefaults} blockedReason={i.importSource === "opening" ? "Solde antérieur repris : pas de certification FNE (ce n'est pas une vente nouvelle)." : undefined} />
       )}
 
       <section aria-label="Document" className="rounded-xl bg-muted/70 p-3 sm:p-6">

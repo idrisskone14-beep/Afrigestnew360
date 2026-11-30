@@ -128,6 +128,7 @@ export async function certifyInvoice(ctx: Ctx, id: string, opts: { template?: Fn
   if (!inv) throw notFound("Facture");
   if (inv.status === "DRAFT" || inv.status === "CANCELLED") throw businessRule("Seule une facture émise peut être certifiée FNE.");
   if (inv.fneStatus === "CERTIFIED") throw businessRule(`Cette facture est déjà certifiée FNE (${inv.fneReference}).`);
+  if (inv.importSource === "opening") throw businessRule("Solde antérieur repris : ce n'est pas une vente nouvelle, il ne se certifie pas à la FNE.");
 
   const template = opts.template ?? (inv.fneTemplate as FneTemplate | null) ?? defaultFneTemplate(inv.customer, ctx.company.country);
   const paymentMethod = opts.paymentMethod ?? (inv.fnePaymentMethod as FnePaymentMethod | null) ?? "deferred";

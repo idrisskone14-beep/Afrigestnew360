@@ -2,6 +2,10 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Clients : soldes antérieurs (dettes anciennes) (2026-11)
+- **« Ajouter un solde antérieur »** sur la fiche client : une dette ancienne dont on ne connaît que le montant restant dû (date approximative, échéance facultative, référence facultative — « ANC-année-code client » par défaut —, libellé). Elle est rattachée au compte du client : encours, relances, suivi des factures, et elle se règle comme une facture (paiement simple, « Nouveau règlement », import des paiements). Annulable tant qu'aucun paiement n'est enregistré.
+- **Correction** : les soldes d'ouverture (saisis sur la fiche client ou importés : factures clients et fournisseurs impayées) sont désormais marqués « repris » : le **rattrapage comptable ne les comptabilise plus** comme des ventes ou des achats nouveaux (ils l'auraient été, chiffre d'affaires et TVA compris), et une facture client reprise **ne peut plus être certifiée FNE** (elle aurait été déclarée à la DGI comme une nouvelle facture). La migration `opening_import_source` marque aussi ceux déjà importés (retrouvés par leur trace d'audit).
+
 ## Ventes : règlement d'un client sur plusieurs factures (2026-11)
 - **Nouveau règlement** (Ventes › Paiements, ou « Enregistrer un règlement » sur la fiche client) : on choisit le client, on saisit le montant reçu, la date, le mode, la référence (chèque, virement…) et le compte crédité ; ses factures en attente s'affichent de la plus ancienne échéance à la plus récente avec leur reste à payer. On affecte un montant à chaque facture, à la main (bouton « Tout » par facture) ou avec « Répartir automatiquement » (des plus anciennes aux plus récentes).
 - L'enregistrement exige que **tout le montant reçu soit réparti** et refuse un dépassement du reste à payer ; **tout ou rien** : une facture refusée n'en laisse aucune à moitié payée.
