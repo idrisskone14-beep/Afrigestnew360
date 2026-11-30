@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Bell, ChevronDown, ClipboardCheck, HelpCircle, LayoutDashboard, Settings } from "lucide-react";
+import { Bell, ChevronDown, ClipboardCheck, FileText, FolderKanban, HelpCircle, Landmark, LayoutDashboard, Settings, Store, Truck, Users, type LucideIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ModuleIcon } from "./icons";
 import { Badge } from "@/components/ui/badge";
 import { useNavCounts } from "./nav-counts";
@@ -110,36 +111,57 @@ function ModuleGroup({ module: m, pathname, onNavigate }: { module: NavModule; p
   );
 }
 
-/** Rail d'icônes (à gauche) : tableau de bord et une tuile colorée par famille de modules. */
+/** Icône SVG (Lucide) de chaque famille du rail. */
+const FAMILY_ICONS: Record<FamilyKey, LucideIcon> = { gestion: Store, finance: Landmark, rh: Users, projets: FolderKanban, transport: Truck, documents: FileText };
+
+/**
+ * Une entrée du rail : icône SVG et libellé court, nom complet en infobulle (survol et clavier). La couleur de la famille n'habille que
+ * l'icône (et, pour l'entrée ouverte, un fond teinté et une barre au bord gauche) : le rail reste sobre et lisible en mode clair comme sombre.
+ */
+function RailItem({ href, label, short, icon: Icon, color, active }: { href: string; label: string; short: string; icon: LucideIcon; color: string; active: boolean }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link
+          href={href} aria-label={label} aria-current={active ? "page" : undefined}
+          style={{ "--fam": color } as React.CSSProperties}
+          className="group relative flex w-16 flex-col items-center gap-1 rounded-lg py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span aria-hidden="true" className={cn("absolute -left-1 top-2.5 h-6 w-1 rounded-r-full bg-[var(--fam)] transition-opacity dark:bg-[color-mix(in_srgb,var(--fam)_60%,white)]", active ? "opacity-100" : "opacity-0")} />
+          <span className={cn(
+            "grid size-9 place-items-center rounded-lg transition-colors",
+            "text-[var(--fam)] dark:text-[color-mix(in_srgb,var(--fam)_55%,white)]",
+            active ? "bg-[color-mix(in_srgb,var(--fam)_14%,transparent)] dark:bg-[color-mix(in_srgb,var(--fam)_30%,transparent)]" : "group-hover:bg-muted",
+          )}>
+            <Icon className="size-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
+          </span>
+          <span className={cn("max-w-full truncate px-0.5 text-[10.5px] leading-tight", active ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{short}</span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={6}>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Rail (à gauche) : tableau de bord, une entrée par famille de modules, paramètres. */
 export function Rail({ modules, canSeeSettings }: Pick<SidebarProps, "modules" | "canSeeSettings">) {
   const pathname = usePathname();
   const current = activeFamily(pathname, modules);
   const onDashboard = pathname === "/app/dashboard";
-  const tile = "grid size-9 shrink-0 place-items-center rounded-lg text-[11px] font-bold text-white shadow-sm transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2";
+  const neutral = "var(--brand)";
   return (
-    <nav aria-label="Familles de modules" className="flex h-full flex-col items-center gap-2 py-3">
-      <Link href="/app/dashboard" aria-label="Tableau de bord" title="Tableau de bord" aria-current={onDashboard ? "page" : undefined} className={cn("grid size-9 place-items-center rounded-lg transition-colors", onDashboard ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
-        <LayoutDashboard className="size-[18px]" aria-hidden="true" />
-      </Link>
-      <span className="my-1 h-px w-7 bg-border" aria-hidden="true" />
+    <nav aria-label="Familles de modules" className="flex h-full flex-col items-center gap-1 overflow-y-auto py-3">
+      <RailItem href="/app/dashboard" label="Tableau de bord" short="Accueil" icon={LayoutDashboard} color={neutral} active={onDashboard} />
+      <span className="my-1 h-px w-8 shrink-0 bg-border" aria-hidden="true" />
       {FAMILIES.map((f) => {
         const first = modules.find((m) => m.family === f.key);
         if (!first) return null;
-        const active = !onDashboard && current === f.key;
-        return (
-          <Link
-            key={f.key} href={first.items[0]?.href ?? first.href} title={f.label} aria-label={f.label} aria-current={active ? "true" : undefined}
-            style={{ backgroundColor: f.color }}
-            className={cn(tile, active ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : "opacity-90 hover:opacity-100")}
-          >
-            {f.code}
-          </Link>
-        );
+        return <RailItem key={f.key} href={first.items[0]?.href ?? first.href} label={f.label} short={f.short} icon={FAMILY_ICONS[f.key]} color={f.color} active={!onDashboard && current === f.key} />;
       })}
       {canSeeSettings && (
-        <Link href="/app/parametres" aria-label="Paramètres" title="Paramètres" className={cn("mt-auto grid size-9 place-items-center rounded-lg transition-colors", pathname.startsWith("/app/parametres") ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
-          <Settings className="size-[18px]" aria-hidden="true" />
-        </Link>
+        <div className="mt-auto pt-2">
+          <RailItem href="/app/parametres" label="Paramètres" short="Réglages" icon={Settings} color={neutral} active={pathname.startsWith("/app/parametres")} />
+        </div>
       )}
     </nav>
   );

@@ -2,6 +2,10 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Interface : barre des familles de modules redessinée (2026-11)
+- La barre verticale de gauche affiche une **icône SVG et un libellé** par famille (Accueil, Commerce, Finance, RH, Projets, Transport, Documents, Réglages) au lieu des codes « Com », « Fin », « Prj »… ; le **nom complet** apparaît en infobulle au survol et au clavier.
+- Couleur de la famille sur l'icône seulement (fini les tuiles saturées et le texte blanc peu contrasté) ; entrée ouverte signalée par un fond teinté et une barre au bord gauche ; lisible en mode clair comme sombre.
+
 ## Clients : soldes antérieurs (dettes anciennes) (2026-11)
 - **« Ajouter un solde antérieur »** sur la fiche client : une dette ancienne dont on ne connaît que le montant restant dû (date approximative, échéance facultative, référence facultative — « ANC-année-code client » par défaut —, libellé). Elle est rattachée au compte du client : encours, relances, suivi des factures, et elle se règle comme une facture (paiement simple, « Nouveau règlement », import des paiements). Annulable tant qu'aucun paiement n'est enregistré.
 - **Correction** : les soldes d'ouverture (saisis sur la fiche client ou importés : factures clients et fournisseurs impayées) sont désormais marqués « repris » : le **rattrapage comptable ne les comptabilise plus** comme des ventes ou des achats nouveaux (ils l'auraient été, chiffre d'affaires et TVA compris), et une facture client reprise **ne peut plus être certifiée FNE** (elle aurait été déclarée à la DGI comme une nouvelle facture). La migration `opening_import_source` marque aussi ceux déjà importés (retrouvés par leur trace d'audit).

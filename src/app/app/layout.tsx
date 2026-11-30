@@ -53,7 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           />
           <div className="lg:flex">
             <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 border-r lg:flex">
-              <div className="w-14 border-r bg-card"><Rail modules={modules} canSeeSettings={canSeeSettings} /></div>
+              <div className="w-[4.5rem] border-r bg-card"><Rail modules={modules} canSeeSettings={canSeeSettings} /></div>
               <div className="w-60"><SidebarContent {...nav} /></div>
             </aside>
             <main className="mx-auto w-full min-w-0 max-w-[1500px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-6">{children}</main>

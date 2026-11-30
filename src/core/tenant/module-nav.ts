@@ -124,16 +124,16 @@ export function moduleItems(ctx: Pick<TenantContext, "can">, moduleKey: string):
 }
 
 /**
- * Familles de modules : un onglet du rail d'icônes = une famille. Le menu latéral ne détaille que les modules de la famille
+ * Familles de modules : un onglet du rail d'icônes = une famille (`short` : libellé sous l'icône, `label` : nom complet en infobulle). Le menu latéral ne détaille que les modules de la famille
  * ouverte, ce qui garde un menu court même quand tous les modules sont activés.
  */
 export const FAMILIES = [
-  { key: "gestion", label: "Gestion commerciale", code: "Com", color: "#00805C", modules: ["sales", "crm", "purchases", "inventory"] },
-  { key: "finance", label: "Finance et comptabilité", code: "Fin", color: "#0B6EA8", modules: ["finance", "accounting"] },
-  { key: "rh", label: "Ressources humaines et paie", code: "RH", color: "#6D45C8", modules: ["hr", "payroll"] },
-  { key: "projets", label: "Projets et chantiers", code: "Prj", color: "#d97706", modules: ["projects", "construction"] },
-  { key: "transport", label: "Transport et flotte", code: "Trp", color: "#0e7490", modules: ["fleet"] },
-  { key: "documents", label: "Documents et analyses", code: "Doc", color: "#475569", modules: ["documents", "reports", "intelligence"] },
+  { key: "gestion", label: "Gestion commerciale", short: "Commerce", code: "Com", color: "#00805C", modules: ["sales", "crm", "purchases", "inventory"] },
+  { key: "finance", label: "Finance et comptabilité", short: "Finance", code: "Fin", color: "#0B6EA8", modules: ["finance", "accounting"] },
+  { key: "rh", label: "Ressources humaines et paie", short: "RH", code: "RH", color: "#6D45C8", modules: ["hr", "payroll"] },
+  { key: "projets", label: "Projets et chantiers", short: "Projets", code: "Prj", color: "#d97706", modules: ["projects", "construction"] },
+  { key: "transport", label: "Transport et flotte", short: "Transport", code: "Trp", color: "#0e7490", modules: ["fleet"] },
+  { key: "documents", label: "Documents et analyses", short: "Documents", code: "Doc", color: "#475569", modules: ["documents", "reports", "intelligence"] },
 ] as const;
 
 export type FamilyKey = (typeof FAMILIES)[number]["key"];
