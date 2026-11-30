@@ -14,7 +14,7 @@ export async function buildPurchasePdf(ctx: TenantContext, kind: PurchasePdfKind
     case "purchase-order": {
       const o = await getOrder(ctx, id);
       const doc: BusinessDocument = {
-        ...base, title: "BON DE COMMANDE FOURNISSEUR", number: o.number, currency: o.currency, recipient: { ...partyOf(o.supplier), heading: "Fournisseur" },
+        ...base, title: "BON DE COMMANDE FOURNISSEUR", number: o.number, currency: o.currency, recipient: { ...partyOf(o.supplier, ctx.company.country), heading: "Fournisseur" },
         status: o.status === "DRAFT" || o.status === "PENDING_APPROVAL" ? { label: o.status === "DRAFT" ? "Brouillon" : "En attente de validation", color: "#64748B" } : o.status === "CANCELLED" ? { label: "Annulée", color: "#DC2626" } : undefined,
         dates: [{ label: "Date de commande", value: o.orderDate }, { label: "Livraison attendue", value: o.expectedDate }],
         lines: toLines(o.lines), totals: standardTotals(o), notes: o.notes,

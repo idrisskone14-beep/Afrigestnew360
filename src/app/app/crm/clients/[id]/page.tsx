@@ -12,7 +12,7 @@ import { AppError } from "@/core/errors";
 import { num } from "@/core/money";
 import { requirePagePermission } from "@/core/tenant/guards";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { countryName, formatMoney } from "@/lib/reference-data";
+import { countryName, formatMoney, taxIdName } from "@/lib/reference-data";
 import { enumParam, type SearchParams } from "@/lib/list-params";
 import { getCustomer } from "@/modules/crm/service";
 import { ActivityDialog } from "@/modules/crm/ui/activity-dialog";
@@ -59,6 +59,7 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
             <CustomerFormDialog
               customerId={customer.id}
               isActive={customer.isActive}
+              defaultCountry={ctx.company.country}
               priceLists={priceLists}
               initial={{
                 type: customer.type, name: customer.name, email: customer.email ?? "", phone: customer.phone ?? "", address: customer.address ?? "", city: customer.city ?? "",
@@ -93,7 +94,7 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
               <Info label="Délai de paiement">{customer.paymentTermsDays} jours</Info>
               {customer.priceListId && <Info label="Liste de prix">{priceLists.find((l) => l.id === customer.priceListId)?.name ?? "Liste désactivée"}</Info>}
               <Info label="Plafond de crédit">{customer.creditLimit ? formatMoney(num(customer.creditLimit), ctx.company.currency) : "Sans plafond"}</Info>
-              <Info label="Identifiant fiscal">{customer.taxId ?? "—"}</Info>
+              <Info label={taxIdName(customer.country || ctx.company.country)}>{customer.taxId ?? "—"}</Info>
               <Info label="RCCM">{customer.rccm ?? "—"}</Info>
               <Info label="Client depuis">{fmtDate(customer.createdAt)}</Info>
               {customer.notes && <div className="col-span-2"><Info label="Notes">{customer.notes}</Info></div>}

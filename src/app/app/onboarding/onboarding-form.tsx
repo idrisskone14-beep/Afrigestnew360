@@ -14,7 +14,7 @@ import { LogoPicker } from "@/components/app/logo-uploader";
 import { createCompanyAction } from "@/core/tenant/onboarding-actions";
 import { onboardingSchema, type OnboardingInput } from "@/core/tenant/schemas";
 import { uploadCompanyLogoAction } from "@/modules/settings/logo-actions";
-import { COMPANY_SIZES, COUNTRIES, CURRENCIES, SECTORS, countryName } from "@/lib/reference-data";
+import { COMPANY_SIZES, COUNTRIES, CURRENCIES, SECTORS, countryName, taxIdName } from "@/lib/reference-data";
 import { cn } from "@/lib/utils";
 
 const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
@@ -122,7 +122,7 @@ export function OnboardingForm({ defaultName, isFirst }: { defaultName: string; 
         {step === 2 && (<>
           <Field label="Forme juridique" htmlFor="legalForm" hint="SARL, SA, SAS, entreprise individuelle…" error={errors.legalForm?.message}><Input id="legalForm" autoFocus {...register("legalForm")} /></Field>
           <Field label="RCCM" htmlFor="rccm" error={errors.rccm?.message}><Input id="rccm" {...register("rccm")} /></Field>
-          <Field label="Identifiant fiscal" htmlFor="taxId" error={errors.taxId?.message}><Input id="taxId" {...register("taxId")} /></Field>
+          <Field label={taxIdName(values.country)} htmlFor="taxId" error={errors.taxId?.message}><Input id="taxId" {...register("taxId")} /></Field>
           <p className="text-xs text-muted-foreground">Facultatif maintenant : vous pourrez compléter ces informations dans Paramètres.</p>
         </>)}
 

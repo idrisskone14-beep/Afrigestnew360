@@ -3,7 +3,7 @@ import type { ExportTable } from "@/core/export/table";
 import { notFound } from "@/core/errors";
 import { d } from "@/core/money";
 import type { TenantContext } from "@/core/tenant/context";
-import { countryName } from "@/lib/reference-data";
+import { countryName, taxIdName } from "@/lib/reference-data";
 import { parseAuditFilters } from "@/modules/audit/params";
 import { auditForExport, AUDIT_EXPORT_MAX } from "@/modules/audit/service";
 import { canSeePay } from "@/modules/hr/employees";
@@ -49,7 +49,7 @@ export const EXPORTERS: Record<string, Exporter> = {
       const rows = await ctx.db.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, take: MAX_ROWS });
       return {
         ...base(ctx), title: "Clients",
-        columns: [{ key: "code", label: "Code", width: 10 }, { key: "name", label: "Nom", width: 28 }, { key: "type", label: "Type", width: 10 }, { key: "email", label: "E-mail", width: 24 }, { key: "phone", label: "Téléphone", width: 16 }, { key: "city", label: "Ville", width: 14 }, { key: "country", label: "Pays", width: 14 }, { key: "taxId", label: "Identifiant fiscal", width: 16 }, { key: "terms", label: "Délai (j)", type: "number", width: 8 }, { key: "credit", label: "Plafond de crédit", type: "money" }, { key: "status", label: "Statut", width: 9 }],
+        columns: [{ key: "code", label: "Code", width: 10 }, { key: "name", label: "Nom", width: 28 }, { key: "type", label: "Type", width: 10 }, { key: "email", label: "E-mail", width: 24 }, { key: "phone", label: "Téléphone", width: 16 }, { key: "city", label: "Ville", width: 14 }, { key: "country", label: "Pays", width: 14 }, { key: "taxId", label: taxIdName(ctx.company.country), width: 16 }, { key: "terms", label: "Délai (j)", type: "number", width: 8 }, { key: "credit", label: "Plafond de crédit", type: "money" }, { key: "status", label: "Statut", width: 9 }],
         rows: rows.map((r) => ({ code: r.code, name: r.name, type: r.type === "COMPANY" ? "Entreprise" : "Particulier", email: r.email, phone: r.phone, city: r.city, country: r.country ? countryName(r.country) : "", taxId: r.taxId, terms: r.paymentTermsDays, credit: r.creditLimit ? d(r.creditLimit).toNumber() : null, status: status(r.isActive) })),
       };
     },
@@ -61,7 +61,7 @@ export const EXPORTERS: Record<string, Exporter> = {
       const rows = await ctx.db.supplier.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, take: MAX_ROWS });
       return {
         ...base(ctx), title: "Fournisseurs",
-        columns: [{ key: "code", label: "Code", width: 10 }, { key: "name", label: "Nom", width: 28 }, { key: "email", label: "E-mail", width: 24 }, { key: "phone", label: "Téléphone", width: 16 }, { key: "city", label: "Ville", width: 14 }, { key: "country", label: "Pays", width: 14 }, { key: "taxId", label: "Identifiant fiscal", width: 16 }, { key: "terms", label: "Délai (j)", type: "number", width: 8 }, { key: "status", label: "Statut", width: 9 }],
+        columns: [{ key: "code", label: "Code", width: 10 }, { key: "name", label: "Nom", width: 28 }, { key: "email", label: "E-mail", width: 24 }, { key: "phone", label: "Téléphone", width: 16 }, { key: "city", label: "Ville", width: 14 }, { key: "country", label: "Pays", width: 14 }, { key: "taxId", label: taxIdName(ctx.company.country), width: 16 }, { key: "terms", label: "Délai (j)", type: "number", width: 8 }, { key: "status", label: "Statut", width: 9 }],
         rows: rows.map((r) => ({ code: r.code, name: r.name, email: r.email, phone: r.phone, city: r.city, country: r.country ? countryName(r.country) : "", taxId: r.taxId, terms: r.paymentTermsDays, status: status(r.isActive) })),
       };
     },

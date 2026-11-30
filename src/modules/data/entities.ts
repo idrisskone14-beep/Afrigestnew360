@@ -111,7 +111,7 @@ const CUSTOMER_FIELDS: FieldDef[] = [
   { key: "address", label: "Adresse", aliases: ["adresse", "address", "rue"] },
   { key: "city", label: "Ville", aliases: ["ville", "city", "localite"] },
   { key: "country", label: "Pays", aliases: ["pays", "country"] },
-  { key: "taxId", label: "Identifiant fiscal", aliases: ["identifiantfiscal", "nif", "ncc", "numerocontribuable", "taxid", "tva"] },
+  { key: "taxId", label: "NCC / identifiant fiscal", aliases: ["identifiantfiscal", "idfiscal", "nif", "ncc", "ninea", "ifu", "niu", "numerocontribuable", "taxid", "tva"] },
   { key: "rccm", label: "RCCM", aliases: ["rccm", "registredecommerce"] },
   { key: "website", label: "Site web", aliases: ["siteweb", "site", "website", "url"] },
   { key: "paymentTermsDays", label: "Délai de paiement (jours)", aliases: ["delaidepaiement", "delai", "delaij", "echeance", "paymentterms", "joursdepaiement"] },

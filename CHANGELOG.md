@@ -2,6 +2,10 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## « NCC » à la place d'« identifiant fiscal » (2026-11)
+- Partout où l'appli parlait d'« identifiant fiscal », elle affiche désormais le sigle du pays : **NCC** en Côte d'Ivoire (NINEA au Sénégal, IFU au Burkina Faso et au Bénin, NIU au Cameroun, NIF au Mali, au Togo et au Niger ; « Identifiant fiscal » pour un pays sans sigle connu). Concerné : fiches et formulaires clients et fournisseurs, paramètres de l'entreprise, assistant de paramétrage, création de compte, exports Excel des clients et fournisseurs, et coordonnées du client ou du fournisseur sur les PDF et l'aperçu des documents (« NCC 7903120 X » au lieu de « ID fiscal 7903120 X »).
+- Le sigle suit le pays du tiers s'il est renseigné (un fournisseur sénégalais garde son NINEA), sinon celui de l'entreprise. L'import Excel reconnaît aussi les colonnes « NINEA », « IFU », « NIU » ou « ID fiscal ».
+
 ## Achats : factures FNE reçues (2026-11)
 - **Nouvelle page Achats › Factures FNE reçues** (et bouton sur la liste des factures fournisseur) : on y charge l'export Excel des factures **reçues** de l'espace FNE (colonnes « Entreprise » et « NCC de l'entreprise »). Les fournisseurs sont rapprochés par NCC puis par nom, les manquants créés ; chaque facture devient une facture fournisseur (n° interne et n° fournisseur = numéro FNE, la numérotation de l'entreprise n'est pas consommée).
 - **Montants** : remise déduite, décimales parasites arrondies au franc, timbre de quittance (net à payer au-delà du TTC) sur une ligne à part. **Payé / à payer** : mode de paiement « espèces » → payée ; sinon à payer, échéance lue dans les mentions ou le pied de page du fournisseur (« ÉCHÉANCE jj/mm/aaaa »), à défaut selon son délai de paiement.
