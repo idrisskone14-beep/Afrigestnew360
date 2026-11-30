@@ -62,6 +62,7 @@ const ITEMS: Record<string, (ctx: Pick<TenantContext, "can">) => ItemDef[]> = {
     { href: "/app/purchases/commandes", label: "Bons de commande", show: any("purchases.order.read") },
     { href: "/app/purchases/receptions", label: "Réceptions", show: any("purchases.receipt.read") },
     { href: "/app/purchases/factures", label: "Factures fournisseur", show: any("purchases.bill.read") },
+    { href: "/app/purchases/factures-fne", label: "Factures FNE reçues", show: (can) => fneFeatureEnabled() && can("purchases.bill.read") },
     { href: "/app/purchases/paiements", label: "Paiements", show: any("purchases.payment.read") },
   ],
   inventory: () => [

@@ -2,6 +2,13 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Achats : factures FNE reçues (2026-11)
+- **Nouvelle page Achats › Factures FNE reçues** (et bouton sur la liste des factures fournisseur) : on y charge l'export Excel des factures **reçues** de l'espace FNE (colonnes « Entreprise » et « NCC de l'entreprise »). Les fournisseurs sont rapprochés par NCC puis par nom, les manquants créés ; chaque facture devient une facture fournisseur (n° interne et n° fournisseur = numéro FNE, la numérotation de l'entreprise n'est pas consommée).
+- **Montants** : remise déduite, décimales parasites arrondies au franc, timbre de quittance (net à payer au-delà du TTC) sur une ligne à part. **Payé / à payer** : mode de paiement « espèces » → payée ; sinon à payer, échéance lue dans les mentions ou le pied de page du fournisseur (« ÉCHÉANCE jj/mm/aaaa »), à défaut selon son délai de paiement.
+- **Avoirs** : un avoir qui rembourse entièrement sa facture l'annule (y compris d'un export à l'autre) ; un avoir partiel ou sans facture d'origine connue est signalé, jamais appliqué automatiquement. **Proformas** ignorées.
+- **Garde-fous** : aucune écriture comptable ni mouvement de trésorerie ou de stock (colonne `importSource`, ignorée par le rattrapage comptable) ; ré-importable sans doublon ; refus d'un export adressé à une autre entreprise (NCC du client différent du NCC de l'entreprise) ; le registre FNE des **ventes** refuse désormais l'export des factures reçues (qui aurait été compté comme chiffre d'affaires), et inversement.
+- Migration `supplier_bill_import_source` (colonne facultative). Essai sur un export réel : 27 documents, 24 factures, 15 fournisseurs, 3 factures annulées par leur avoir, ré-import sans doublon.
+
 ## Ventes : suivi des factures clients par bon de commande du client (2026-11)
 - **Nouveau rapport « Suivi des factures clients »** (Rapports › Ventes et clients ; raccourcis « Suivi des factures » sur la fiche client et la liste des factures) : une ligne par ligne de facture émise avec n° de facture, n° de BC global, n° de BC du client, dates d'émission et de réception, période, désignation, quantités commandée / livrée / restante, unité, PU, montants HT, TVA, TTC, statut (« En attente de paiement », « Payée en partie », « Payée », « Échue »), paiement et solde (avoirs déduits). Filtres : dates, client, projet, agence, « non soldées ». Exports Excel, CSV et PDF ; filtré sur un client, le titre reprend son nom et son NCC (« Factures SIBM / NCC : … »).
 - **Quantité restante cumulée** : reste à facturer sur la ligne de commande après chaque facture, toutes factures émises de la ligne comprises (même hors période affichée).

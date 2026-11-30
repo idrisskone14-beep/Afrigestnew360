@@ -86,6 +86,12 @@ const COLUMNS = {
   taxRegime: "regime d'imposition",
   template: "type de facturation",
   currency: "devises etrangeres",
+  // export des factures REÇUES (achats) : l'entreprise émettrice est le fournisseur
+  company: "entreprise",
+  companyNcc: "ncc de l'entreprise",
+  stamp: "timbre de quittance",
+  mentions: "autres mentions",
+  footer: "pied de page",
 } as const;
 const REQUIRED: (keyof typeof COLUMNS)[] = ["reference", "subType", "date", "totalHt", "totalVat", "totalTtc"];
 const LABELS: Record<string, string> = {
@@ -110,8 +116,27 @@ const amount = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Lit l'export Excel de l'espace FNE. Ne touche à aucune base : testable avec un fichier fabriqué. */
+/** Document de l'export des factures REÇUES : la ligne d'un export de ventes, plus le fournisseur qui l'a émise. */
+export interface FneReceivedRow extends FneRegistryRow {
+  supplierName: string;
+  supplierNcc: string | null;
+  /** timbre de quittance (montant), compris dans le net à payer */
+  stamp: string;
+  /** « Autres mentions » et « Pied de page » du fournisseur (conditions, échéance, coordonnées…) */
+  mentions: string | null;
+}
+export interface FneReceivedParseResult extends Omit<FneParseResult, "rows"> { rows: FneReceivedRow[] }
+
+/** Lit l'export Excel des factures ÉMISES (ventes) de l'espace FNE. Ne touche à aucune base : testable avec un fichier fabriqué. */
 export async function parseFneExport(data: Buffer): Promise<FneParseResult> {
+  const out = await parseRows(data, "issued");
+  return { ...out, rows: out.rows.map(({ supplierName: _n, supplierNcc: _c, stamp: _s, mentions: _m, ...row }) => row) };
+}
+
+/** Lit l'export Excel des factures REÇUES (achats) de l'espace FNE : l'émetteur de chaque document est un fournisseur. */
+export const parseFneReceivedExport = (data: Buffer): Promise<FneReceivedParseResult> => parseRows(data, "received");
+
+async function parseRows(data: Buffer, mode: "issued" | "received"): Promise<FneReceivedParseResult> {
   // un fichier .xlsx est une archive ZIP : on le vérifie sur les octets, pas sur l'extension
   if (data.length < 4 || data[0] !== 0x50 || data[1] !== 0x4b) throw businessRule("Ce fichier n'est pas un classeur Excel (.xlsx). Importez l'export téléchargé depuis l'espace FNE, sans l'avoir converti.");
   const wb = new ExcelJS.Workbook();
@@ -128,11 +153,16 @@ export async function parseFneExport(data: Buffer): Promise<FneParseResult> {
   ws.getRow(1).eachCell((cell, col) => { headers.set(norm(cellValue(cell.value)), col); });
   const missing = REQUIRED.filter((k) => !headers.has(COLUMNS[k]));
   if (missing.length) throw businessRule(`Ce fichier ne ressemble pas à un export de factures FNE : colonne${missing.length > 1 ? "s" : ""} manquante${missing.length > 1 ? "s" : ""} (${missing.map((k) => LABELS[k]).join(", ")}).`);
+  // Les deux exports se ressemblent : seul celui des factures reçues indique l'entreprise émettrice. Confondre les deux ferait
+  // passer des achats pour du chiffre d'affaires (ou l'inverse) : on refuse le mauvais fichier avec une consigne claire.
+  const received = headers.has(COLUMNS.companyNcc);
+  if (mode === "issued" && received) throw businessRule("Ce fichier est l'export de vos factures REÇUES (achats à vos fournisseurs) : importez-le dans Achats › Factures FNE reçues, pas dans le registre des ventes.");
+  if (mode === "received" && !received) throw businessRule("Ce fichier est l'export de vos factures ÉMISES (ventes) : importez-le dans Ventes › Registre FNE. Pour vos achats, exportez la liste des factures reçues (colonnes « Entreprise » et « NCC de l'entreprise »).");
   const col = (r: ExcelJS.Row, k: keyof typeof COLUMNS) => { const c = headers.get(COLUMNS[k]); return c ? cellValue(r.getCell(c).value) : undefined; };
 
-  const rows: FneRegistryRow[] = [];
+  const rows: FneReceivedRow[] = [];
   const seen = new Set<string>();
-  const out: FneParseResult = { rows, total: 0, duplicatesInFile: 0, skipped: 0, withoutNumber: 0, invalid: [], invalidCount: 0 };
+  const out: FneReceivedParseResult = { rows, total: 0, duplicatesInFile: 0, skipped: 0, withoutNumber: 0, invalid: [], invalidCount: 0 };
   const bad = (line: number, reason: string) => { out.invalidCount++; if (out.invalid.length < 5) out.invalid.push({ line, reason }); };
 
   for (let n = 2; n <= ws.rowCount; n++) {
@@ -193,6 +223,10 @@ export async function parseFneExport(data: Buffer): Promise<FneParseResult> {
       seller: text(col(r, "seller"), 120),
       establishment: text(col(r, "establishment"), 150),
       pointOfSale: text(col(r, "pointOfSale"), 150),
+      supplierName: text(col(r, "company"), 200) ?? text(col(r, "establishment"), 200) ?? "Fournisseur non renseigné",
+      supplierNcc: text(col(r, "companyNcc"), 40),
+      stamp: d(Math.abs(amount(col(r, "stamp")) ?? 0)).toFixed(2),
+      mentions: [text(col(r, "mentions"), 1000), text(col(r, "footer"), 1000)].filter(Boolean).join("\n") || null,
     });
   }
   return out;

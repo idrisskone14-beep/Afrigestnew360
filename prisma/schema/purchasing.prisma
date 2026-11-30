@@ -234,6 +234,8 @@ model SupplierBill {
   costCenterId  String?            @db.Uuid
   branchId      String?            @db.Uuid
   postedAt      DateTime?
+  // provenance d'une facture reprise d'un export ("fne_export" : factures FNE reçues) : jamais comptabilisée par le rattrapage
+  importSource  String?
   createdById   String?            @db.Uuid
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
