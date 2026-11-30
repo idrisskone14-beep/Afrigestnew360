@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Receipt } from "lucide-react";
+import { FileSpreadsheet, Plus, Receipt } from "lucide-react";
 import { ListScope, RowBox, SelectAllBox, SelectionBar } from "@/components/app/data-list";
 import { KpiCards } from "@/components/app/kpi-cards";
 import { ListToolbar } from "@/components/app/list-kit";
@@ -20,6 +20,7 @@ import { billBalance, isBillOverdue, listBills } from "@/modules/purchasing/bill
 
 import { billKpis } from "@/modules/purchasing/kpis";
 import { ImportButton } from "@/modules/data/ui/import-button";
+import { fneFeatureEnabled } from "@/modules/sales/fne/feature";
 
 export const metadata: Metadata = { title: "Factures fournisseur" };
 const STATUSES = ["DRAFT", "POSTED", "PARTIALLY_PAID", "PAID", "CANCELLED", "OVERDUE"] as const;
@@ -40,6 +41,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       <KpiCards items={kpis} />
       <ListToolbar placeholder="N°, n° fournisseur ou fournisseur…" filters={[{ name: "statut", label: "Statut", options: [{ value: "DRAFT", label: "Brouillons" }, { value: "POSTED", label: "À payer" }, { value: "PARTIALLY_PAID", label: "Payées en partie" }, { value: "OVERDUE", label: "Échues" }, { value: "PAID", label: "Payées" }, { value: "CANCELLED", label: "Annulées" }] }, { name: "facture", label: "Date", kind: "date" as const }, { name: "echeance", label: "Échéance", kind: "date" as const }]}>
         <ImportButton ctx={ctx} entity="bills" />
+        {fneFeatureEnabled() && ctx.can("purchases.bill.create") && ctx.can("purchases.supplier.create") && <Button asChild variant="outline"><Link href="/app/purchases/factures-fne"><FileSpreadsheet className="size-4" /> Factures FNE reçues</Link></Button>}
         {ctx.can("purchases.bill.create") && <Button asChild><Link href="/app/purchases/factures/nouveau"><Plus className="size-4" /> Saisir une facture</Link></Button>}
       </ListToolbar>
       {rows.length === 0 ? <EmptyState icon={<Receipt className="size-8" />} title="Aucune facture fournisseur" description="Saisissez une facture reçue ou générez-la depuis une commande réceptionnée." /> : (

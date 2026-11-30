@@ -281,7 +281,7 @@ export async function reverseManualEntry(ctx: Ctx, id: string) {
  * Génère les écritures des documents antérieurs à l'activation du module Comptabilité (ou bloqués par une période verrouillée) :
  * factures, avoirs, encaissements, factures et règlements fournisseurs, dépenses payées, mouvements saisis et transferts.
  * Idempotent : un document déjà comptabilisé est ignoré. Chaque document est traité dans sa propre transaction.
- * Les factures et avoirs REPRIS d'un export (importSource, ex. registre FNE) ne sont jamais comptabilisés ici : leur historique est supposé déjà tenu ailleurs.
+ * Les factures (clients et fournisseurs) et avoirs REPRIS d'un export (importSource, ex. registre FNE) ne sont jamais comptabilisés ici : leur historique est supposé déjà tenu ailleurs.
  */
 export async function generateMissingEntries(ctx: Ctx) {
   await ensureChart(ctx);
@@ -298,7 +298,7 @@ export async function generateMissingEntries(ctx: Ctx) {
   const donePay = await existing("payment");
   for (const p of await ctx.db.payment.findMany({ where: { direction: "IN", status: "VALIDATED" }, select: { id: true, number: true }, orderBy: { date: "asc" } })) if (!donePay.has(p.id)) await run(`Encaissement ${p.number}`, (tx) => posting.postCustomerPayment(tx, ctx, p.id));
   const doneBill = await existing("supplier_bill");
-  for (const b of await ctx.db.supplierBill.findMany({ where: { status: { in: ["POSTED", "PARTIALLY_PAID", "PAID"] } }, select: { id: true, number: true }, orderBy: { billDate: "asc" } })) if (!doneBill.has(b.id)) await run(`Facture fournisseur ${b.number}`, (tx) => posting.postSupplierBill(tx, ctx, b.id));
+  for (const b of await ctx.db.supplierBill.findMany({ where: { status: { in: ["POSTED", "PARTIALLY_PAID", "PAID"] }, importSource: null }, select: { id: true, number: true }, orderBy: { billDate: "asc" } })) if (!doneBill.has(b.id)) await run(`Facture fournisseur ${b.number}`, (tx) => posting.postSupplierBill(tx, ctx, b.id));
   const doneSp = await existing("supplier_payment");
   for (const p of await ctx.db.payment.findMany({ where: { direction: "OUT", status: "VALIDATED" }, select: { id: true, number: true }, orderBy: { date: "asc" } })) if (!doneSp.has(p.id)) await run(`Règlement ${p.number}`, (tx) => posting.postSupplierPayment(tx, ctx, p.id));
   const doneEx = await existing("expense");
