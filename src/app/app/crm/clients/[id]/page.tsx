@@ -3,7 +3,7 @@ import { EntityDocuments } from "@/modules/documents/ui/entity-documents";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { FileSpreadsheet, Globe, Mail, MapPin, Phone } from "lucide-react";
+import { CircleDollarSign, FileSpreadsheet, Globe, Mail, MapPin, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Status, StatusBadge } from "@/components/app/status-badge";
@@ -54,6 +54,7 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
           <h2 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{customer.name} <StatusBadge tone={customer.isActive ? "success" : "neutral"}>{customer.isActive ? "Actif" : "Inactif"}</StatusBadge></h2>
         </div>
         <div className="flex flex-wrap gap-2">
+          {ctx.hasModule("sales") && ctx.can("finance.payment.create") && <Button asChild variant="outline"><Link href={`/app/sales/paiements/nouveau?client=${customer.id}`}><CircleDollarSign className="size-4" /> Enregistrer un règlement</Link></Button>}
           {canRunReport(ctx, REPORT_BY_KEY.get("suivi-factures-clients")!) && <Button asChild variant="outline"><Link href={`/app/reports/suivi-factures-clients?client=${customer.id}`}><FileSpreadsheet className="size-4" /> Suivi des factures</Link></Button>}
           {canEdit && (
             <CustomerFormDialog

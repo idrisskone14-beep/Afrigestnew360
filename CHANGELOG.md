@@ -2,6 +2,11 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Ventes : règlement d'un client sur plusieurs factures (2026-11)
+- **Nouveau règlement** (Ventes › Paiements, ou « Enregistrer un règlement » sur la fiche client) : on choisit le client, on saisit le montant reçu, la date, le mode, la référence (chèque, virement…) et le compte crédité ; ses factures en attente s'affichent de la plus ancienne échéance à la plus récente avec leur reste à payer. On affecte un montant à chaque facture, à la main (bouton « Tout » par facture) ou avec « Répartir automatiquement » (des plus anciennes aux plus récentes).
+- L'enregistrement exige que **tout le montant reçu soit réparti** et refuse un dépassement du reste à payer ; **tout ou rien** : une facture refusée n'en laisse aucune à moitié payée.
+- Chaque facture reçoit sa part comme un paiement ordinaire (reçu numéroté, trésorerie, comptabilité, validation selon les droits, annulation part par part) ; les parts sont reliées (migration `payment_batch`, colonne facultative) et la liste des paiements indique « règlement de N factures ». Les factures FNE à centimes se soldent au franc près.
+
 ## Ventes : import des paiements clients par n° de facture FNE (2026-11)
 - **Nouvel import « Paiements clients »** (bouton Importer de Ventes › Paiements, ou Paramètres › Données) : chaque ligne du fichier (Excel ou CSV) est rattachée à la facture dont le **numéro FNE** (ou le numéro Global Gest) figure dans la colonne « N° de facture FNE », puis enregistrée comme un paiement saisi à la main (reçu numéroté, trésorerie, comptabilité, validation selon les droits) : la facture passe « payée » ou « payée en partie ».
 - Colonnes reconnues automatiquement : n° de facture, montant, date, mode de paiement (virement, chèque, espèces, mobile money — Orange, MTN, Moov, Wave —, carte ; libellés FNE acceptés), référence (n° de chèque, de virement), compte encaisseur (nom du compte dans Finance), notes. Modèle téléchargeable.

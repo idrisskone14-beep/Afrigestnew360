@@ -460,6 +460,8 @@ model Payment {
   accountId     String?          @db.Uuid
   status        PaymentStatus    @default(PENDING)
   notes         String?
+  // règlement groupé : un même versement (chèque, virement…) réparti sur plusieurs factures ; chaque part est un paiement
+  batchId       String?          @db.Uuid
   validatedById String?          @db.Uuid
   validatedAt   DateTime?
   createdById   String?          @db.Uuid
@@ -480,6 +482,7 @@ model Payment {
   @@index([companyId, accountId])
   @@index([companyId, billId])
   @@index([companyId, supplierId])
+  @@index([companyId, batchId])
 }
 
 model Reminder {
