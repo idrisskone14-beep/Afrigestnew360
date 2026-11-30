@@ -82,6 +82,17 @@ export const paymentSchema = z.object({
   accountId: emptyOr(uuid).optional(),
   notes: text(500),
 });
+/** Solde antérieur d'un client : dette ancienne dont on ne connaît que le montant restant dû. */
+export const openingBalanceSchema = z.object({
+  customerId: uuid,
+  amount: z.coerce.number().positive("Montant > 0").max(1e13),
+  date: dateStr,
+  dueDate: optDate,
+  reference: text(40),
+  notes: text(500),
+});
+export type OpeningBalanceInput = z.input<typeof openingBalanceSchema>;
+
 /** Règlement groupé : un versement du client réparti sur plusieurs de ses factures (le montant reçu doit être entièrement réparti). */
 export const groupedPaymentSchema = z.object({
   customerId: uuid,

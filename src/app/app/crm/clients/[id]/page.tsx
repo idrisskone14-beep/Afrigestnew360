@@ -20,6 +20,7 @@ import { ArchiveCustomerButton } from "@/modules/crm/ui/archive-customer-button"
 import { ContactsPanel } from "@/modules/crm/ui/contacts-panel";
 import { CustomerFormDialog } from "@/modules/crm/ui/customer-form";
 import { CustomerSalesPanel, CustomerSalesSummary } from "@/modules/sales/ui/customer-sales";
+import { OpeningBalanceDialog } from "@/modules/sales/ui/opening-balance-dialog";
 import { REPORT_BY_KEY } from "@/modules/reports/catalog";
 import { canRunReport } from "@/modules/reports/service";
 
@@ -54,6 +55,7 @@ export default async function CustomerDetailPage({ params, searchParams }: { par
           <h2 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{customer.name} <StatusBadge tone={customer.isActive ? "success" : "neutral"}>{customer.isActive ? "Actif" : "Inactif"}</StatusBadge></h2>
         </div>
         <div className="flex flex-wrap gap-2">
+          {ctx.hasModule("sales") && ctx.can("finance.invoice.create") && <OpeningBalanceDialog customerId={customer.id} customerName={customer.name} />}
           {ctx.hasModule("sales") && ctx.can("finance.payment.create") && <Button asChild variant="outline"><Link href={`/app/sales/paiements/nouveau?client=${customer.id}`}><CircleDollarSign className="size-4" /> Enregistrer un règlement</Link></Button>}
           {canRunReport(ctx, REPORT_BY_KEY.get("suivi-factures-clients")!) && <Button asChild variant="outline"><Link href={`/app/reports/suivi-factures-clients?client=${customer.id}`}><FileSpreadsheet className="size-4" /> Suivi des factures</Link></Button>}
           {canEdit && (
