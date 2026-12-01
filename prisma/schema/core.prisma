@@ -102,6 +102,8 @@ model User {
   memberships       CompanyMembership[]
   sessions          UserSession[]
   tokens            AuthToken[]
+  loginCodes        LoginCode[]
+  trustedDevices    TrustedDevice[]
   pushSubscriptions PushSubscription[]
 
   @@index([status])
@@ -120,6 +122,41 @@ model UserSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
+}
+
+// Connexion depuis un appareil inconnu : code à 6 chiffres envoyé par e-mail. Seule son empreinte (HMAC) est stockée ; usage unique,
+// durée de vie courte, nombre d'essais limité.
+model LoginCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+// Appareil reconnu après un code e-mail validé : plus de code pendant 30 jours. Le jeton vit dans un cookie httpOnly ; seule son
+// empreinte est stockée. Supprimé au changement / à la réinitialisation du mot de passe.
+model TrustedDevice {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  tokenHash  String   @unique
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model AuthToken {

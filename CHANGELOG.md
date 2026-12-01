@@ -2,6 +2,11 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Sécurité : code de connexion par e-mail sur un nouvel appareil (2026-12)
+- À la connexion depuis un **ordinateur, téléphone ou navigateur jamais utilisé**, après le mot de passe, un **code à 6 chiffres est envoyé par e-mail** (valable 10 minutes, usage unique, 5 essais). L'e-mail indique l'appareil, l'adresse IP et l'heure, avec un lien pour changer de mot de passe si ce n'est pas vous. Écran : adresse masquée, bouton « Renvoyer le code » (au plus une fois par minute).
+- Code validé : l'appareil est **reconnu pendant 30 jours** (plus de code). Changer ou réinitialiser son mot de passe fait oublier tous les appareils reconnus.
+- Les comptes déjà protégés par une application d'authentification (2FA) n'en reçoivent pas. Coupé si `LOGIN_EMAIL_CODE=false`, et jamais exigé si les e-mails ne peuvent pas partir. Migration `login_email_code` (tables `LoginCode`, `TrustedDevice`).
+
 ## Interface : barre des familles de modules redessinée (2026-11)
 - La barre verticale de gauche affiche une **icône SVG et un libellé** par famille (Accueil, Commerce, Finance, RH, Projets, Transport, Documents, Réglages) au lieu des codes « Com », « Fin », « Prj »… ; le **nom complet** apparaît en infobulle au survol et au clavier.
 - Couleur de la famille sur l'icône seulement (fini les tuiles saturées et le texte blanc peu contrasté) ; entrée ouverte signalée par un fond teinté et une barre au bord gauche ; lisible en mode clair comme sombre.

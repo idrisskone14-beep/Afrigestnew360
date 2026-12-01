@@ -1,4 +1,5 @@
 import "server-only";
+import { forgetDevices } from "./email-code";
 import QRCode from "qrcode";
 import { platformDb } from "@/core/db/client";
 import { AppError, businessRule, conflict } from "@/core/errors";
@@ -132,6 +133,7 @@ export async function resetPassword(token: string, newPassword: string) {
     data: { passwordHash: await hashPassword(newPassword), failedLoginCount: 0, lockedUntil: null },
   });
   await revokeSessions(userId); // toutes les sessions existantes sont fermées
+  await forgetDevices(userId); // et plus aucun appareil n'est reconnu : un code e-mail sera redemandé partout
 }
 
 export async function revokeSessions(userId: string, exceptSessionId?: string) {
@@ -156,6 +158,7 @@ export async function changePassword(userId: string, current: string, next: stri
   }
   await platformDb.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
   await revokeSessions(userId, keepSessionId);
+  await forgetDevices(userId); // un appareil reconnu avec l'ancien mot de passe redemandera un code e-mail
 }
 
 export async function listSessions(userId: string) {
