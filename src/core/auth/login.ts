@@ -3,6 +3,7 @@ import { platformDb } from "@/core/db/client";
 import { getSignupMode } from "@/core/platform-settings";
 import { decryptSecret, hashToken, safeEqual } from "./crypto";
 import { dummyVerify, verifyPassword } from "./password";
+import { emailCodeEnabled, isTrustedDevice, sendLoginCode, trustDevice, verifyLoginCode } from "./email-code";
 import { verifyTotp } from "./totp";
 
 export const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -16,7 +17,15 @@ export type LoginFailure =
   | "account_pending"
   | "email_unverified"
   | "two_factor_required"
-  | "invalid_two_factor";
+  | "invalid_two_factor"
+  /** appareil inconnu : un code vient d'être envoyé par e-mail (ou l'a été il y a moins d'une minute) */
+  | "email_code_required"
+  /** nouvel envoi demandé moins d'une minute après le précédent : le code déjà envoyé reste valable */
+  | "email_code_recent"
+  | "invalid_email_code"
+  | "email_code_expired"
+  /** l'e-mail contenant le code n'a pas pu partir */
+  | "email_code_unavailable";
 
 export class LoginError extends Error {
   constructor(readonly reason: LoginFailure) {
@@ -32,6 +41,14 @@ export interface LoginInput {
   password: string;
   /** Code TOTP à 6 chiffres ou code de secours. */
   totp?: string;
+  /** Jeton de l'appareil (cookie) : un appareil reconnu ne reçoit pas de code e-mail. */
+  deviceToken?: string | null;
+  /** Code à 6 chiffres reçu par e-mail. */
+  emailCode?: string;
+  /** Demande l'envoi d'un nouveau code e-mail. */
+  resendCode?: boolean;
+  /** Jeton à reconnaître pour 30 jours si le code e-mail est validé (posé ensuite en cookie par l'action de connexion). */
+  newDeviceToken?: string;
   ip?: string | null;
   userAgent?: string | null;
 }
@@ -96,6 +113,22 @@ export async function authenticateCredentials(input: LoginInput): Promise<LoginS
     if (remainingCodes.length !== user.recoveryCodes.length) {
       await platformDb.user.update({ where: { id: user.id }, data: { recoveryCodes: remainingCodes } });
     }
+  } else if (emailCodeEnabled() && !(await isTrustedDevice(user.id, input.deviceToken))) {
+    // appareil inconnu (et pas d'application d'authentification) : code à 6 chiffres par e-mail
+    const meta = { ip: input.ip, userAgent: input.userAgent };
+    const code = input.emailCode?.trim();
+    if (!code || input.resendCode) {
+      const sent = await sendLoginCode(user, meta).catch((e) => { console.error("[connexion] code e-mail non envoyé", e); return "failed" as const; });
+      if (sent === "failed") throw new LoginError("email_code_unavailable");
+      throw new LoginError(sent === "recent" && input.resendCode ? "email_code_recent" : "email_code_required");
+    }
+    const verdict = await verifyLoginCode(user.id, code);
+    if (verdict === "invalid") {
+      await registerFailure(user.id, user.failedLoginCount + 1);
+      throw new LoginError("invalid_email_code");
+    }
+    if (verdict === "expired") throw new LoginError("email_code_expired");
+    if (input.newDeviceToken) await trustDevice(user.id, input.newDeviceToken, meta);
   }
 
   const created = await platformDb.userSession.create({

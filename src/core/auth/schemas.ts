@@ -7,6 +7,10 @@ export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Mot de passe requis"),
   totp: z.string().trim().optional(),
+  /** Code à 6 chiffres reçu par e-mail (connexion depuis un nouvel appareil). */
+  emailCode: z.string().trim().optional(),
+  /** Demande un nouveau code e-mail. */
+  resendCode: z.boolean().optional(),
   next: z.string().optional(),
 });
 

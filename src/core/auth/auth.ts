@@ -15,6 +15,10 @@ const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
   totp: z.string().optional(),
+  deviceToken: z.string().max(200).optional(),
+  emailCode: z.string().max(20).optional(),
+  resendCode: z.string().optional(),
+  newDeviceToken: z.string().max(200).optional(),
 });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -23,14 +27,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/connexion" },
   providers: [
     Credentials({
-      credentials: { email: {}, password: {}, totp: {} },
+      credentials: { email: {}, password: {}, totp: {}, deviceToken: {}, emailCode: {}, resendCode: {}, newDeviceToken: {} },
       async authorize(raw, request) {
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) throw new AuthFailure("invalid_credentials");
         try {
           const ok = await authenticateCredentials({
-            ...parsed.data,
+            email: parsed.data.email,
+            password: parsed.data.password,
             totp: parsed.data.totp || undefined,
+            deviceToken: parsed.data.deviceToken || null,
+            emailCode: parsed.data.emailCode || undefined,
+            resendCode: parsed.data.resendCode === "1",
+            newDeviceToken: parsed.data.newDeviceToken || undefined,
             ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
             userAgent: request.headers.get("user-agent"),
           });
