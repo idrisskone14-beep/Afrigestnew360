@@ -2,6 +2,11 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## RH : import des congés passés (2026-12)
+- **Nouvel import « Congés passés (historique) »** (bouton Importer de RH › Congés, ou Paramètres › Données ; modèle Excel téléchargeable) : salarié (matricule ou nom, dans les deux ordres), type de congé, dates de début et de fin, nombre de jours (facultatif : sinon calculé en jours travaillés, week-ends et fériés exclus), motif.
+- Les congés sont enregistrés **directement approuvés**, sans circuit de validation ni notification ; ils comptent dans les jours pris et les **soldes** de leur année. Un congé à cheval sur deux années est **découpé par année**.
+- Refusés à la prévisualisation : salarié ou type inconnu, date avant l'embauche, période sans jour travaillé, nombre de jours incohérent, chevauchement avec un congé existant ou une autre ligne du fichier ; à l'import, chevauchement avec une permission, une absence ou un arrêt maladie. **Rejouable** sans doublon. Réservé à qui peut valider les congés.
+
 ## Sécurité : code de connexion par e-mail sur un nouvel appareil (2026-12)
 - À la connexion depuis un **ordinateur, téléphone ou navigateur jamais utilisé**, après le mot de passe, un **code à 6 chiffres est envoyé par e-mail** (valable 10 minutes, usage unique, 5 essais). L'e-mail indique l'appareil, l'adresse IP et l'heure, avec un lien pour changer de mot de passe si ce n'est pas vous. Écran : adresse masquée, bouton « Renvoyer le code » (au plus une fois par minute).
 - Code validé : l'appareil est **reconnu pendant 30 jours** (plus de code). Changer ou réinitialiser son mot de passe fait oublier tous les appareils reconnus.
