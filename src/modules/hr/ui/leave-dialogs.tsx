@@ -12,26 +12,27 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FormAlert } from "@/components/app/form-kit";
 import { todayInput } from "@/lib/format";
-import { createLeaveTypeAction, requestLeaveAction, updateLeaveTypeAction } from "../actions";
+import { createLeaveTypeAction, requestLeaveAction, setLeaveCountingAction, updateLeaveTypeAction } from "../actions";
 
 const errText = (e: { message: string; fieldErrors?: Record<string, string[]> }) => (e.fieldErrors ? Object.values(e.fieldErrors).flat()[0] ?? e.message : e.message);
 
-/** Jours ouvrés (lun-ven) — même règle que le serveur, pour l'aperçu uniquement (le serveur recalcule). */
-function previewDays(start: string, end: string) {
+/** Aperçu de la durée (le serveur recalcule) : jours calendaires, ou jours ouvrés lun-ven selon le décompte de l'entreprise. */
+function previewDays(start: string, end: string, calendarDays: boolean) {
   if (!start || !end || end < start) return 0;
   let n = 0;
-  for (let t = Date.parse(start); t <= Date.parse(end); t += 86_400_000) { const w = new Date(t).getUTCDay(); if (w !== 0 && w !== 6) n++; }
+  for (let t = Date.parse(start); t <= Date.parse(end); t += 86_400_000) { const w = new Date(t).getUTCDay(); if (calendarDays || (w !== 0 && w !== 6)) n++; }
   return n;
 }
 
-export function LeaveRequestDialog({ employees, types, defaultEmployeeId }: { employees: { id: string; name: string }[]; types: { id: string; name: string }[]; defaultEmployeeId?: string }) {
+export function LeaveRequestDialog({ employees, types, defaultEmployeeId, calendarDays = false }: { employees: { id: string; name: string }[]; types: { id: string; name: string }[]; defaultEmployeeId?: string; calendarDays?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const init = { employeeId: defaultEmployeeId ?? employees[0]?.id ?? "", typeId: types[0]?.id ?? "", startDate: todayInput(), endDate: todayInput(), reason: "" };
   const [f, setF] = useState(init);
-  const days = previewDays(f.startDate, f.endDate);
+  const days = previewDays(f.startDate, f.endDate, calendarDays);
+  const unit = calendarDays ? "calendaire" : "ouvré";
   const submit = () => start(async () => {
     setError(null);
     const res = await requestLeaveAction(f);
@@ -43,7 +44,7 @@ export function LeaveRequestDialog({ employees, types, defaultEmployeeId }: { em
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setError(null); setF(init); } }}>
       <DialogTrigger asChild><Button><CalendarPlus className="size-4" /> Demander un congé</Button></DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>Demande de congé</DialogTitle><DialogDescription>Les jours ouvrés (lundi-vendredi) sont comptés automatiquement ; la demande est validée par un approbateur.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Demande de congé</DialogTitle><DialogDescription>{calendarDays ? "Les jours calendaires (tous les jours de la période, week-ends compris)" : "Les jours ouvrés (lundi-vendredi)"} sont comptés automatiquement ; la demande est validée par un approbateur.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><FormAlert message={error} /></div>
           {employees.length > 1 && (
@@ -52,7 +53,7 @@ export function LeaveRequestDialog({ employees, types, defaultEmployeeId }: { em
           <Field label="Type de congé" className="sm:col-span-2"><Select value={f.typeId} onValueChange={(v) => setF({ ...f, typeId: v })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{types.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Du" htmlFor="lv-start"><Input id="lv-start" type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value, endDate: e.target.value > f.endDate ? e.target.value : f.endDate })} /></Field>
           <Field label="Au (inclus)" htmlFor="lv-end"><Input id="lv-end" type="date" value={f.endDate} min={f.startDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
-          <p className="text-sm text-muted-foreground sm:col-span-2" aria-live="polite">{days > 0 ? `${days} jour${days > 1 ? "s" : ""} ouvré${days > 1 ? "s" : ""}` : "Aucun jour ouvré sur cette période"}</p>
+          <p className="text-sm text-muted-foreground sm:col-span-2" aria-live="polite">{days > 0 ? `${days} jour${days > 1 ? "s" : ""} ${unit}${days > 1 ? "s" : ""}` : `Aucun jour ${unit} sur cette période`}</p>
           <Field label="Motif" htmlFor="lv-reason" className="sm:col-span-2"><Textarea id="lv-reason" rows={2} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
           <Button className="sm:col-span-2" disabled={pending || days === 0 || !f.employeeId || !f.typeId} onClick={submit}>Envoyer la demande</Button>
         </div>
@@ -90,7 +91,7 @@ function TypeFields({ v, onChange, id }: { v: TypeForm; onChange: (v: TypeForm) 
   );
 }
 
-export function LeaveTypesDialog({ types }: { types: LeaveTypeRow[] }) {
+export function LeaveTypesDialog({ types, calendarDays = false }: { types: LeaveTypeRow[]; calendarDays?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -106,6 +107,13 @@ export function LeaveTypesDialog({ types }: { types: LeaveTypeRow[] }) {
     if (!res.ok) return setError(errText(res.error));
     toast.success("Type de congé mis à jour"); router.refresh();
   });
+  const [mode, setMode] = useState(calendarDays ? "calendar" : "working");
+  const saveMode = () => start(async () => {
+    setError(null);
+    const res = await setLeaveCountingAction({ calendarDays: mode === "calendar" });
+    if (!res.ok) return setError(errText(res.error));
+    toast.success(mode === "calendar" ? "Congés comptés en jours calendaires" : "Congés comptés en jours travaillés"); router.refresh();
+  });
   const add = () => start(async () => {
     setError(null);
     const res = await createLeaveTypeAction({ name, ...payload(n) });
@@ -118,9 +126,22 @@ export function LeaveTypesDialog({ types }: { types: LeaveTypeRow[] }) {
       <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Types de congé</DialogTitle>
-          <DialogDescription>Droit annuel en jours travaillés (0 = non plafonné), hors jours fériés de l'entreprise. L'acquisition progressive ne permet de poser que les jours déjà constitués ; le report ajoute à l'année suivante les jours non pris, dans la limite indiquée. Valeurs de départ indicatives : adaptez-les au droit du travail et à votre convention.</DialogDescription>
+          <DialogDescription>Droit annuel en jours {calendarDays ? "calendaires" : "travaillés (hors jours fériés de l'entreprise)"} (0 = non plafonné). L'acquisition progressive ne permet de poser que les jours déjà constitués ; le report ajoute à l'année suivante les jours non pris, dans la limite indiquée. Valeurs de départ indicatives : adaptez-les au droit du travail et à votre convention.</DialogDescription>
         </DialogHeader>
         <FormAlert message={error} />
+        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 p-3">
+          <label className="grid min-w-64 flex-1 gap-1 text-sm font-medium">Décompte des congés
+            <Select value={mode} onValueChange={setMode}>
+              <SelectTrigger className="w-full" aria-label="Décompte des congés"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="calendar">Jours calendaires (tous les jours, week-ends et fériés compris)</SelectItem>
+                <SelectItem value="working">Jours travaillés (week-ends et jours fériés exclus)</SelectItem>
+              </SelectContent>
+            </Select>
+            <span className="text-xs font-normal text-muted-foreground">S&apos;applique à toute l&apos;entreprise : nouvelles demandes, import des congés passés et rapport mensuel. Les congés déjà enregistrés gardent leur nombre de jours.</span>
+          </label>
+          <Button variant="outline" disabled={pending || mode === (calendarDays ? "calendar" : "working")} onClick={saveMode}>Enregistrer</Button>
+        </div>
         <ul className="divide-y rounded-lg border">
           {types.map((t) => {
             const v = edit[t.id]!;

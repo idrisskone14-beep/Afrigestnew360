@@ -2,8 +2,8 @@ import "server-only";
 import { businessRule } from "@/core/errors";
 import { num } from "@/core/money";
 import type { TenantContext } from "@/core/tenant/context";
-import { loadCalendar } from "./calendar";
-import { workingDays } from "./leave-calc";
+import { leaveCountsCalendarDays, loadCalendar } from "./calendar";
+import { leaveDays, workingDays } from "./leave-calc";
 import { assertCan } from "./scope";
 import { sickEffectiveEnd } from "./sickleave";
 
@@ -22,14 +22,14 @@ const clip = (s: Date, e: Date, from: Date, to: Date) => ({ s: s > from ? s : fr
 /**
  * Rapport RH consolidé d'un mois, une ligne par salarié : congés, permissions, absences, arrêts maladie, retards, heures supplémentaires approuvées, accidents.
  * Réservé aux profils qui voient tous les salariés (`hr.employee.read`) ; chaque colonne exige en plus le droit du registre concerné.
- * Les jours sont des jours ouvrés (calendrier de l'entreprise) ; les arrêts maladie, des jours calendaires.
+ * Les jours sont des jours ouvrés (calendrier de l'entreprise) ; les arrêts maladie, des jours calendaires ; les congés, selon le décompte choisi par l'entreprise.
  */
 export async function monthlyReport(ctx: Ctx, year: number, month: number): Promise<{ year: number; month: number; rows: MonthlyRow[]; totals: Omit<MonthlyRow, "employeeId" | "number" | "name" | "department"> }> {
   assertCan(ctx, "hr.employee.read");
   if (!(month >= 1 && month <= 12 && year >= 2000 && year <= 2100)) throw businessRule("Période invalide.");
   const from = new Date(Date.UTC(year, month - 1, 1)), to = new Date(Date.UTC(year, month, 0));
   const can = { leave: ctx.can("hr.leave.read") || ctx.can("hr.leave.approve"), off: ctx.can("hr.timeoff.read") || ctx.can("hr.timeoff.manage"), abs: ctx.can("hr.absence.read") || ctx.can("hr.absence.manage"), sick: ctx.can("hr.sickleave.read"), late: ctx.can("hr.lateness.read") || ctx.can("hr.lateness.manage"), ot: ctx.can("hr.overtime.read") || ctx.can("hr.overtime.manage"), acc: ctx.can("hr.accident.read") };
-  const cal = await loadCalendar(ctx.db, from, to);
+  const [cal, leaveCalendarMode] = await Promise.all([loadCalendar(ctx.db, from, to), leaveCountsCalendarDays(ctx.db)]);
   const emps = await ctx.db.employee.findMany({ where: { deletedAt: null, hireDate: { lte: to }, OR: [{ endDate: null }, { endDate: { gte: from } }] }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], select: { id: true, number: true, firstName: true, lastName: true, department: { select: { name: true } } } });
   const ids = emps.map((e) => e.id);
   const overlap = { startDate: { lte: to }, endDate: { gte: from } };
@@ -48,7 +48,7 @@ export async function monthlyReport(ctx: Ctx, year: number, month: number): Prom
     const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
     const r: MonthlyRow = {
       employeeId: e.id, number: e.number, name: `${e.lastName} ${e.firstName}`, department: e.department?.name ?? null,
-      leaveDays: can.leave ? sum((L.get(e.id) ?? []).map((l) => { const c = clip(l.startDate, l.endDate, from, to); return workingDays(c.s, c.e, cal); })) : null,
+      leaveDays: can.leave ? sum((L.get(e.id) ?? []).map((l) => { const c = clip(l.startDate, l.endDate, from, to); return leaveDays(c.s, c.e, cal, leaveCalendarMode); })) : null,
       timeOffDays: can.off ? sum((O.get(e.id) ?? []).filter((o) => o.unit === "DAILY").map((o) => { const c = clip(o.startDate, o.endDate, from, to); return workingDays(c.s, c.e, cal); })) : null,
       timeOffHours: can.off ? sum((O.get(e.id) ?? []).filter((o) => o.unit === "HOURLY").map((o) => Number(o.hours))) : null,
       absenceDays: can.abs ? sum((A.get(e.id) ?? []).map((a) => (a.halfDay ? 0.5 : (() => { const c = clip(a.startDate, a.endDate, from, to); return workingDays(c.s, c.e, cal); })()))) : null,

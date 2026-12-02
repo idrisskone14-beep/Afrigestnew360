@@ -21,6 +21,15 @@ const addDays = (v: Date, n: number) => new Date(v.getTime() + n * DAY);
 const daysInYear = (y: number) => (utc(y + 1, 0, 1).getTime() - utc(y, 0, 1).getTime()) / DAY;
 
 /** Jours travaillés entre deux dates incluses : hors jours non travaillés de la semaine et hors jours fériés. */
+/** Jours calendaires d'une période (bornes incluses). */
+export const calendarDays = (start: Date, end: Date) => Math.max(0, Math.round((day(end).getTime() - day(start).getTime()) / DAY) + 1);
+
+/**
+ * Durée d'un congé selon le décompte choisi par l'entreprise : jours calendaires (tous les jours) ou jours travaillés (calendrier de
+ * l'entreprise, fériés exclus). Seuls les congés suivent ce réglage : permissions, absences et paie restent en jours travaillés.
+ */
+export const leaveDays = (start: Date, end: Date, cal: WorkCalendar, calendarMode: boolean) => (calendarMode ? calendarDays(start, end) : workingDays(start, end, cal));
+
 export function workingDays(start: Date, end: Date, cal: WorkCalendar = DEFAULT_CALENDAR): number {
   let n = 0;
   for (let t = day(start).getTime(); t <= day(end).getTime(); t += DAY) {

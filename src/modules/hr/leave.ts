@@ -8,9 +8,9 @@ import { d } from "@/core/money";
 import type { TenantContext } from "@/core/tenant/context";
 import "@/modules/registry";
 import type { z } from "zod";
-import { loadCalendar } from "./calendar";
+import { leaveCountsCalendarDays, loadCalendar } from "./calendar";
 import { employeeOfUser } from "./employees";
-import { computeBalance, workingDays, type LeaveRow, type LeaveRule } from "./leave-calc";
+import { computeBalance, leaveDays, workingDays, type LeaveRow, type LeaveRule } from "./leave-calc";
 import { assertNoConflict } from "./overlaps";
 import type { leaveRequestSchema, leaveTypeSchema, updateLeaveTypeSchema } from "./schemas";
 
@@ -98,7 +98,7 @@ export async function getLeaveRequest(ctx: Ctx, id: string) {
 }
 
 /**
- * Demande de congé : jours ouvrés calculés par le serveur, pas de chevauchement, plafond annuel respecté,
+ * Demande de congé : jours calculés par le serveur (jours travaillés ou calendaires selon le réglage de l'entreprise), pas de chevauchement, plafond annuel respecté,
  * puis validation par un approbateur habilité (jamais le demandeur). S'il n'existe aucun autre approbateur
  * (entreprise à administrateur unique), la demande est acceptée d'office et la décision est tracée.
  */
@@ -114,8 +114,8 @@ export async function requestLeave(ctx: Ctx, input: z.output<typeof leaveRequest
   if (end < start) throw businessRule("La fin du congé précède son début.");
   if (start.getUTCFullYear() !== end.getUTCFullYear()) throw businessRule("Une demande ne peut pas chevaucher deux années : faites-en une par année.");
   if (start < emp.hireDate) throw businessRule("Le congé précède la date d'embauche.");
-  const cal = await loadCalendar(ctx.db, start, end);
-  const days = workingDays(start, end, cal);
+  const [cal, calendarMode] = await Promise.all([loadCalendar(ctx.db, start, end), leaveCountsCalendarDays(ctx.db)]);
+  const days = leaveDays(start, end, cal, calendarMode);
   if (days <= 0) throw businessRule("La période ne comporte aucun jour travaillé (week-ends et jours fériés exclus).");
   if (await ctx.db.leaveRequest.findFirst({ where: { employeeId: emp.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: end }, endDate: { gte: start } } })) throw businessRule("Une demande de congé existe déjà sur tout ou partie de cette période.");
   // pas de congé par-dessus une permission ou une absence enregistrée (les congés entre eux sont déjà contrôlés ci-dessus)

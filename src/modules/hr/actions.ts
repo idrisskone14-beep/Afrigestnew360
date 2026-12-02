@@ -27,6 +27,7 @@ export const generateHolidaysAction = defineTenantAction({ input: cal.generateHo
 export const setWorkDaysAction = defineTenantAction({ input: cal.workDaysSchema, module: M, permission: "hr.holiday.manage", handler: async ({ ctx, input }) => { await cal.setWorkDays(ctx, input); bust(); } });
 
 // Congés
+export const setLeaveCountingAction = defineTenantAction({ input: cal.leaveCountingSchema, module: M, permission: "hr.employee.update", handler: async ({ ctx, input }) => { await cal.setLeaveCounting(ctx, input); bust(); } });
 export const createLeaveTypeAction = defineTenantAction({ input: leaveTypeSchema, module: M, permission: "hr.employee.update", handler: async ({ ctx, input }) => { await lv.createLeaveType(ctx, input); bust(); } });
 export const updateLeaveTypeAction = defineTenantAction({ input: updateLeaveTypeSchema, module: M, permission: "hr.employee.update", handler: async ({ ctx, input }) => { await lv.updateLeaveType(ctx, input); bust(); } });
 // La demande est ouverte à qui détient « demander un congé » (pour soi) ou « modifier les salariés » (RH) : le service tranche selon le salarié visé.

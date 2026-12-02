@@ -17,6 +17,7 @@ import { forbidden } from "next/navigation";
 import { fmtDate } from "@/lib/format";
 import { PAGE_SIZE, enumParam, param, parseListParams, type SearchParams } from "@/lib/list-params";
 import { cancelLeaveAction } from "@/modules/hr/actions";
+import { leaveCountsCalendarDays } from "@/modules/hr/calendar";
 import { employeeOfUser } from "@/modules/hr/employees";
 import { BalanceCard } from "@/modules/hr/ui/balance-card";
 import { leaveBalances, listLeaveRequests, listLeaveTypes, seesAllLeaves } from "@/modules/hr/leave";
@@ -44,6 +45,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   const approvals = ctx.can("hr.leave.approve") && rows.length ? await ctx.db.approvalRequest.findMany({ where: { resourceType: "leave", status: "PENDING", resourceId: { in: rows.map((r) => r.id) } } }) : [];
   const approvalOf = new Map(approvals.map((a) => [a.resourceId, a]));
   const today = new Date();
+  const calendarMode = await leaveCountsCalendarDays(ctx.db);
 
   return (
     <ListScope filename="conges">
@@ -52,8 +54,8 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
         { name: "type", label: "Type", options: allTypes.map((t) => ({ value: t.id, label: t.name })) },
       ]}>
         <ImportButton ctx={ctx} entity="leaves" />
-        {hrMode && <LeaveTypesDialog types={allTypes.map((t) => ({ id: t.id, name: t.name, annualDays: num(t.annualDays), paid: t.paid, isActive: t.isActive, accrual: t.accrual, carryOverMax: num(t.carryOverMax), carryOverExpiryMonth: t.carryOverExpiryMonth }))} />}
-        {employees.length > 0 && <LeaveRequestDialog employees={employees} types={allTypes.filter((t) => t.isActive).map((t) => ({ id: t.id, name: t.name }))} defaultEmployeeId={me?.id} />}
+        {hrMode && <LeaveTypesDialog calendarDays={calendarMode} types={allTypes.map((t) => ({ id: t.id, name: t.name, annualDays: num(t.annualDays), paid: t.paid, isActive: t.isActive, accrual: t.accrual, carryOverMax: num(t.carryOverMax), carryOverExpiryMonth: t.carryOverExpiryMonth }))} />}
+        {employees.length > 0 && <LeaveRequestDialog calendarDays={calendarMode} employees={employees} types={allTypes.filter((t) => t.isActive).map((t) => ({ id: t.id, name: t.name }))} defaultEmployeeId={me?.id} />}
       </ListToolbar>
 
       {balances.length > 0 && (

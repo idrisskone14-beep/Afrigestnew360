@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { leaveCountsCalendarDays } from "@/modules/hr/calendar";
 import Link from "next/link";
 import { Banknote, HardHat, Hourglass, Stethoscope, HeartPulse, AlarmClock, CalendarClock, CalendarOff, ClipboardCheck, Clock, ShieldAlert, UserPlus, UserX, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export default async function HrOverview() {
     const [balances, types] = await Promise.all([leaveBalances(ctx, me.id, now.getUTCFullYear()), listLeaveTypes(ctx)]);
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center gap-3"><p className="mr-auto text-sm text-muted-foreground">Bonjour {me.firstName}. Voici vos soldes de congés {now.getUTCFullYear()}.</p>{ctx.can("hr.leave.request") && <LeaveRequestDialog employees={[{ id: me.id, name: `${me.firstName} ${me.lastName}` }]} types={types.map((t) => ({ id: t.id, name: t.name }))} defaultEmployeeId={me.id} />}</div>
+        <div className="flex flex-wrap items-center gap-3"><p className="mr-auto text-sm text-muted-foreground">Bonjour {me.firstName}. Voici vos soldes de congés {now.getUTCFullYear()}.</p>{ctx.can("hr.leave.request") && <LeaveRequestDialog calendarDays={await leaveCountsCalendarDays(ctx.db)} employees={[{ id: me.id, name: `${me.firstName} ${me.lastName}` }]} types={types.map((t) => ({ id: t.id, name: t.name }))} defaultEmployeeId={me.id} />}</div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {balances.map((b) => (
             <BalanceCard key={b.type.id} b={b} />

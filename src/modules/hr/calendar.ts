@@ -20,6 +20,19 @@ export async function loadWorkDays(db: Pick<Db, "hrSettings">): Promise<number[]
   return s && s.workDays.length > 0 ? s.workDays : [...DEFAULT_WORK_DAYS];
 }
 
+/** Décompte des congés de l'entreprise : jours calendaires (true) ou jours travaillés (false, par défaut). */
+export async function leaveCountsCalendarDays(db: Pick<Db, "hrSettings">): Promise<boolean> {
+  return (await db.hrSettings.findFirst({ select: { leaveCalendarDays: true } }))?.leaveCalendarDays ?? false;
+}
+
+export const leaveCountingSchema = z.object({ calendarDays: z.boolean() });
+
+/** Choisit le décompte des congés. Les congés déjà enregistrés gardent leur nombre de jours ; seules les nouvelles demandes et les imports suivent. */
+export async function setLeaveCounting(ctx: Ctx, input: z.output<typeof leaveCountingSchema>) {
+  await ctx.db.hrSettings.upsert({ where: { companyId: ctx.company.id }, create: { companyId: ctx.company.id, leaveCalendarDays: input.calendarDays }, update: { leaveCalendarDays: input.calendarDays } });
+  await audit(ctx, { action: "hr.leave_counting.update", resource: "HrSettings", resourceId: ctx.company.id, summary: `${ctx.user.name} a choisi le décompte des congés en jours ${input.calendarDays ? "calendaires" : "travaillés"}.`, after: input });
+}
+
 /** Calendrier couvrant une période (jours fériés de la période seulement : léger même pour une paie de plusieurs centaines de salariés). */
 export async function loadCalendar(db: Pick<Db, "hrSettings" | "holiday">, from: Date, to: Date): Promise<WorkCalendar> {
   const [workDays, holidays] = await Promise.all([

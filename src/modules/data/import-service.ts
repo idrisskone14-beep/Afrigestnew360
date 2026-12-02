@@ -56,7 +56,7 @@ async function evaluate(ctx: Ctx, def: EntityDef, rows: string[][], mapping: Map
       seen.set(prepared.identity, line);
     }
     if (def.exists(lookups, prepared)) return { line, raw, status: "ignored", messages: ["Existe déjà : ignorée."], prepared, values, ...(group ? { group } : {}) };
-    return { line, raw, status: "ok", messages: [], prepared, values, ...(group ? { group } : {}) };
+    return { line, raw, status: "ok", messages: prepared.notice ? [prepared.notice] : [], prepared, values, ...(group ? { group } : {}) };
   });
   if (def.group) validateGroups(def.group, results);
   return results;
