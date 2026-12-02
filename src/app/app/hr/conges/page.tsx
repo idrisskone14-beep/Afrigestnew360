@@ -4,6 +4,7 @@ import { Ban, CalendarDays } from "lucide-react";
 import { ActionButton } from "@/components/app/action-button";
 import { ListScope, RowBox, SelectAllBox, SelectionBar } from "@/components/app/data-list";
 import { ListToolbar } from "@/components/app/list-kit";
+import { ImportButton } from "@/modules/data/ui/import-button";
 import { EmptyState } from "@/components/app/page-header";
 import { Pagination } from "@/components/app/pagination";
 import { Status } from "@/components/app/status-badge";
@@ -50,6 +51,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
         { name: "statut", label: "Statut", options: [{ value: "PENDING", label: "En attente" }, { value: "APPROVED", label: "Approuvés" }, { value: "REJECTED", label: "Refusés" }, { value: "CANCELLED", label: "Annulés" }] },
         { name: "type", label: "Type", options: allTypes.map((t) => ({ value: t.id, label: t.name })) },
       ]}>
+        <ImportButton ctx={ctx} entity="leaves" />
         {hrMode && <LeaveTypesDialog types={allTypes.map((t) => ({ id: t.id, name: t.name, annualDays: num(t.annualDays), paid: t.paid, isActive: t.isActive, accrual: t.accrual, carryOverMax: num(t.carryOverMax), carryOverExpiryMonth: t.carryOverExpiryMonth }))} />}
         {employees.length > 0 && <LeaveRequestDialog employees={employees} types={allTypes.filter((t) => t.isActive).map((t) => ({ id: t.id, name: t.name }))} defaultEmployeeId={me?.id} />}
       </ListToolbar>

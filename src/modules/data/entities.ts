@@ -11,6 +11,10 @@ import * as crm from "@/modules/crm/service";
 import { canSeePay } from "@/modules/hr/employees";
 import * as hrEmployees from "@/modules/hr/employees";
 import { employeeSchema } from "@/modules/hr/schemas";
+import { loadWorkDays } from "@/modules/hr/calendar";
+import { isoDay, workingDays } from "@/modules/hr/leave-calc";
+import { assertNoConflict } from "@/modules/hr/overlaps";
+import { audit } from "@/core/audit";
 import { movementSchema, productSchema } from "@/modules/inventory/schemas";
 import * as inventory from "@/modules/inventory/service";
 import { supplierSchema } from "@/modules/purchasing/schemas";
@@ -21,7 +25,7 @@ import { createOpeningBill, createOpeningInvoice } from "./opening";
 import { normHeader, parseBool, parseDateText, parseNumber } from "./parse";
 
 type Ctx = TenantContext;
-export const IMPORT_ENTITIES = ["customers", "suppliers", "employees", "products", "stock", "invoices", "payments", "bills", "ledger", "entries"] as const;
+export const IMPORT_ENTITIES = ["customers", "suppliers", "employees", "leaves", "products", "stock", "invoices", "payments", "bills", "ledger", "entries"] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 export const isImportEntity = (v: string): v is ImportEntity => (IMPORT_ENTITIES as readonly string[]).includes(v);
 
@@ -422,6 +426,123 @@ const billsDef: EntityDef = {
   create: (ctx, input) => createOpeningBill(ctx, input),
 };
 
+// ═══ Congés passés (historique) ═══════════════════════════════
+
+const LEAVE_FIELDS: FieldDef[] = [
+  { key: "employee", label: "Salarié (matricule ou nom)", required: true, hint: "Matricule, ou « Prénom Nom » / « NOM Prénom »", aliases: ["matricule", "numerosalarie", "numeroemploye", "salarie", "employe", "agent", "collaborateur", "nometprenom", "nomprenom", "prenometnom", "nomcomplet", "employee"] },
+  { key: "type", label: "Type de congé", required: true, hint: "Nom du type tel qu'il existe dans RH › Congés (ex. Congé annuel)", aliases: ["typedeconge", "typeconge", "type", "nature", "naturedeconge", "conge", "leavetype"] },
+  { key: "start", label: "Date de début", required: true, aliases: ["datededebut", "datedebut", "debut", "du", "datededepart", "datedepart", "depart", "startdate"] },
+  { key: "end", label: "Date de fin", required: true, hint: "Dernier jour de congé (inclus)", aliases: ["datedefin", "datefin", "fin", "au", "jusquau", "enddate"] },
+  { key: "days", label: "Nombre de jours", hint: "Vide = calculé (jours travaillés, fériés exclus)", aliases: ["nombredejours", "nbjours", "nbdejours", "jours", "duree", "nombrejours", "days"] },
+  { key: "reason", label: "Motif / commentaire", aliases: ["motif", "commentaire", "commentaires", "observation", "observations", "notes", "raison"] },
+];
+
+interface LeaveSegment { start: string; end: string; days: number }
+interface LeaveImport { employeeId: string; employeeName: string; typeId: string; typeName: string; segments: LeaveSegment[]; reason: string }
+type LeaveSpan = { start: string; end: string; label: string };
+
+/** Découpe une période en tranches d'une année civile (un congé de décembre à janvier compte sur chacune de ses deux années). */
+function yearSegments(start: string, end: string): { start: string; end: string }[] {
+  const out: { start: string; end: string }[] = [];
+  for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) out.push({ start: y === Number(start.slice(0, 4)) ? start : `${y}-01-01`, end: y === Number(end.slice(0, 4)) ? end : `${y}-12-31` });
+  return out;
+}
+const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+const leavesDef: EntityDef = {
+  key: "leaves", label: "Congés passés (historique)", module: "hr", permission: "hr.leave.approve",
+  note: "Reprend les congés déjà pris (ou déjà accordés), enregistrés directement comme approuvés, sans circuit de validation ni notification : ils comptent dans les jours pris et les soldes de chaque année. Importez d'abord vos salariés. Un congé à cheval sur deux années est découpé par année. Une ligne identique déjà importée est ignorée ; un chevauchement avec un congé, une permission, une absence ou un arrêt maladie existant est refusé.",
+  fields: LEAVE_FIELDS,
+  sample: ["EMP-00012", "Congé annuel", "04/08/2025", "22/08/2025", "", "Congés d'été"],
+  async loadLookups(ctx) {
+    const [employees, types, leaves, holidays, workDays] = await Promise.all([
+      ctx.db.employee.findMany({ where: { deletedAt: null }, select: { id: true, number: true, firstName: true, lastName: true, hireDate: true } }),
+      ctx.db.leaveType.findMany({ select: { id: true, name: true } }),
+      ctx.db.leaveRequest.findMany({ where: { status: { in: ["PENDING", "APPROVED"] } }, select: { employeeId: true, typeId: true, startDate: true, endDate: true, type: { select: { name: true } } } }),
+      ctx.db.holiday.findMany({ select: { date: true } }),
+      loadWorkDays(ctx.db),
+    ]);
+    const byNumber = new Map(employees.map((e) => [low(e.number), e]));
+    const byName = new Map<string, typeof employees>();
+    for (const e of employees) for (const n of [`${e.firstName} ${e.lastName}`, `${e.lastName} ${e.firstName}`]) byName.set(key(n), [...(byName.get(key(n)) ?? []).filter((x) => x.id !== e.id), e]);
+    const existing = new Map<string, LeaveSpan[]>();
+    const known = new Set<string>();
+    for (const l of leaves) {
+      const span = { start: isoDay(l.startDate), end: isoDay(l.endDate), label: l.type.name };
+      existing.set(l.employeeId, [...(existing.get(l.employeeId) ?? []), span]);
+      known.add(`${l.employeeId}|${l.typeId}|${span.start}|${span.end}`);
+    }
+    return {
+      byNumber, byName, types: new Map(types.map((t) => [key(t.name), t])), typeNames: types.map((t) => t.name),
+      existing, known, matched: new Set<string>(), planned: new Map<string, LeaveSpan[]>(),
+      calendar: { workDays: new Set(workDays), holidays: new Set(holidays.map((h) => isoDay(h.date))) },
+    };
+  },
+  prepare(_ctx, v, lk) {
+    const errors: string[] = [];
+    const who = (v.employee ?? "").trim();
+    let emp: { id: string; number: string; firstName: string; lastName: string; hireDate: Date } | undefined;
+    if (!who) errors.push("Salarié : valeur requise.");
+    else {
+      emp = lk.byNumber.get(low(who));
+      if (!emp) {
+        const found = lk.byName.get(key(who)) ?? [];
+        if (found.length > 1) errors.push(`Plusieurs salariés s'appellent « ${who} » : indiquez le matricule.`);
+        else if (found.length === 0) errors.push(`Salarié « ${who} » introuvable (matricule ou nom) : importez d'abord vos salariés.`);
+        else emp = found[0];
+      }
+    }
+    const typeName = (v.type ?? "").trim();
+    const type: { id: string; name: string } | undefined = typeName ? lk.types.get(key(typeName)) : undefined;
+    if (!typeName) errors.push("Type de congé : valeur requise.");
+    else if (!type) errors.push(`Type de congé « ${typeName} » inconnu (existants : ${(lk.typeNames as string[]).slice(0, 6).join(", ") || "aucun, créez-les dans RH › Congés"}).`);
+    const start = date(v.start ?? "", "Date de début", errors);
+    if (!v.start) errors.push("Date de début : valeur requise.");
+    const end = date(v.end ?? "", "Date de fin", errors);
+    if (!v.end) errors.push("Date de fin : valeur requise.");
+    if (start && end && end < start) errors.push("Date de fin : elle précède la date de début.");
+    const given = num(v.days ?? "", "Nombre de jours", errors);
+    if (typeof given === "number" && (given <= 0 || Math.round(given * 2) !== given * 2)) errors.push("Nombre de jours : un nombre positif est attendu (demi-journées acceptées : 2,5).");
+    const identity = emp && type && start && end ? `${emp.id}|${type.id}|${start}|${end}` : `?|${who}|${typeName}|${v.start}|${v.end}`;
+    if (errors.length > 0 || !emp || !type || !start || !end) return { errors, identity };
+    if (utc(start) < emp.hireDate) errors.push(`Date de début : antérieure à l'embauche de ${emp.firstName} ${emp.lastName} (${isoDay(emp.hireDate).split("-").reverse().join("/")}).`);
+
+    const parts = yearSegments(start, end).map((p) => ({ ...p, days: workingDays(utc(p.start), utc(p.end), lk.calendar) }));
+    let segments: LeaveSegment[];
+    if (typeof given === "number") {
+      const span = Math.round((utc(end).getTime() - utc(start).getTime()) / 86_400_000) + 1;
+      if (parts.length > 1) errors.push("Nombre de jours : la période couvre deux années ; laissez la colonne vide (calcul automatique) ou faites une ligne par année.");
+      else if (given > span) errors.push(`Nombre de jours : ${given} jours pour une période de ${span} jour(s) calendaire(s).`);
+      segments = [{ start, end, days: given }];
+    } else {
+      segments = parts.filter((p) => p.days > 0);
+      if (segments.length === 0) errors.push("Période sans aucun jour travaillé (week-ends et jours fériés exclus) : indiquez le nombre de jours.");
+    }
+    const input: LeaveImport = { employeeId: emp.id, employeeName: `${emp.firstName} ${emp.lastName}`, typeId: type.id, typeName: type.name, segments, reason: (v.reason ?? "").trim().slice(0, 500) };
+    if (errors.length) return { errors, identity };
+    // déjà importé à l'identique (fichier rejoué) : ignoré
+    if (segments.every((sg) => lk.known.has(`${emp!.id}|${type.id}|${sg.start}|${sg.end}`))) { lk.matched.add(identity); return { input, errors, identity }; }
+    const clash = ((lk.existing.get(emp.id) ?? []) as LeaveSpan[]).find((x) => x.start <= end && x.end >= start);
+    if (clash) return { errors: [`Chevauche un congé « ${clash.label} » déjà enregistré du ${clash.start.split("-").reverse().join("/")} au ${clash.end.split("-").reverse().join("/")}.`], identity };
+    const twin = ((lk.planned.get(emp.id) ?? []) as LeaveSpan[]).find((x) => x.start <= end && x.end >= start);
+    if (twin && twin.label !== identity) return { errors: [`Chevauche une autre ligne du fichier pour ce salarié (du ${twin.start.split("-").reverse().join("/")} au ${twin.end.split("-").reverse().join("/")}).`], identity };
+    if (!twin) lk.planned.set(emp.id, [...(lk.planned.get(emp.id) ?? []), { start, end, label: identity }]);
+    return { input, errors, identity };
+  },
+  exists: (lk, p) => lk.matched.has(p.identity),
+  async create(ctx, input: LeaveImport) {
+    await ctx.tx(async (tx) => {
+      for (const sg of input.segments) {
+        // permissions, absences, arrêts maladie et congés (y compris saisis entre la prévisualisation et l'import) : jamais de chevauchement
+        await assertNoConflict(tx, input.employeeId, { startDate: utc(sg.start), startTime: null, endDate: utc(sg.end), endTime: null });
+        await tx.leaveRequest.create({ data: { companyId: ctx.company.id, employeeId: input.employeeId, typeId: input.typeId, startDate: utc(sg.start), endDate: utc(sg.end), days: String(sg.days), reason: input.reason || null, status: "APPROVED", createdById: ctx.user.id } });
+      }
+    });
+    const total = input.segments.reduce((t, sg) => t + sg.days, 0);
+    await audit(ctx, { action: "hr.leave.import", resource: "LeaveRequest", resourceId: input.employeeId, summary: `${ctx.user.name} a repris un congé « ${input.typeName} » de ${input.employeeName} du ${input.segments[0]!.start.split("-").reverse().join("/")} au ${input.segments.at(-1)!.end.split("-").reverse().join("/")} (${total} jour${total > 1 ? "s" : ""}, historique).` });
+  },
+};
+
 // ═══ Paiements clients ════════════════════════════════════════
 
 const PAYMENT_FIELDS: FieldDef[] = [
@@ -637,7 +758,7 @@ const entriesDef: EntityDef = {
 };
 
 export const ENTITIES: Record<ImportEntity, EntityDef> = {
-  customers, suppliers: suppliersDef, employees: employeesDef, products: productsDef, stock: stockDef,
+  customers, suppliers: suppliersDef, employees: employeesDef, leaves: leavesDef, products: productsDef, stock: stockDef,
   invoices: invoicesDef, payments: paymentsDef, bills: billsDef, ledger: ledgerDef, entries: entriesDef,
 };
 
