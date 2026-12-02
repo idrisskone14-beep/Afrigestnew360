@@ -5,6 +5,7 @@ Format : une entrée par phase livrée, des changements les plus récents aux pl
 ## RH : congés comptés en jours calendaires (2026-12)
 - **Nouveau réglage « Décompte des congés »** (RH › Congés › Types de congé), pour toute l'entreprise : **jours calendaires** (tous les jours de la période, week-ends et fériés compris) ou **jours travaillés** (week-ends et fériés exclus, comportement par défaut inchangé).
 - Il s'applique aux nouvelles demandes de congé (et à leur aperçu), à l'import des congés passés et au rapport RH mensuel ; les soldes suivent. Les congés déjà enregistrés gardent leur nombre de jours. Permissions, absences, arrêts maladie et **paie** ne changent pas (une absence non payée reste retenue sur les jours travaillés).
+- **Ré-import correcteur** : un nouvel import des congés passés **corrige** les congés déjà enregistrés pour le même salarié aux mêmes dates (nombre de jours, type, motif) au lieu de les ignorer ; la prévisualisation indique ce qui change (« 15 → 19 jours »). À l'identique, la ligne reste ignorée. Utile pour recompter l'historique en jours calendaires.
 - Migration `leave_calendar_days` (colonne à valeur par défaut).
 
 ## RH : import des congés passés (2026-12)

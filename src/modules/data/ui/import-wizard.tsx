@@ -94,7 +94,7 @@ export function ImportWizard({ entities, initialEntity }: { entities: ImportEnti
       <Card className="space-y-4 p-5" role="status">
         <div className="flex items-center gap-2 text-base font-semibold"><CheckCircle2 className="size-5 text-emerald-600" /> Import terminé</div>
         <ul className="grid gap-2 text-sm sm:grid-cols-3">
-          <li className="rounded-lg border p-3"><span className="text-2xl font-semibold tabular">{result.created}</span><br />créée{result.created > 1 ? "s" : ""}</li>
+          <li className="rounded-lg border p-3"><span className="text-2xl font-semibold tabular">{result.created}</span><br />enregistrée{result.created > 1 ? "s" : ""}</li>
           <li className="rounded-lg border p-3"><span className="text-2xl font-semibold tabular">{result.ignored}</span><br />ignorée{result.ignored > 1 ? "s" : ""} (déjà présentes)</li>
           <li className="rounded-lg border p-3"><span className="text-2xl font-semibold tabular text-destructive">{bad}</span><br />en erreur</li>
         </ul>

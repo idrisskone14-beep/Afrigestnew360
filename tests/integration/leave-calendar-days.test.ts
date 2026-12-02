@@ -29,6 +29,34 @@ describe("décompte des congés en jours calendaires (réglage de l'entreprise)"
     expect(leaveDays(from, to, cal, false)).toBe(14); // 15 jours ouvrés moins le férié du 7 août
   });
 
+  it("nouvel import après passage en jours calendaires : les congés déjà enregistrés sont corrigés, pas doublés", async () => {
+    const s = await setup();
+    const file = (rows: string[][]) => csv([["Nom", "Prénom", "Type de congé", "Date de début", "Date de fin", "Motif"], ...rows]);
+    const importFile = async (rows: string[][]) => {
+      const a = await analyzeImport(s.ctx, "leaves", { name: "c.csv", size: 1 }, file(rows));
+      const p = await previewImport(s.ctx, a.id, a.suggested);
+      return { p, r: await runImport(s.ctx, a.id) };
+    };
+    const rows = [["Koné", "Awa", "Congé annuel", "04/08/2025", "22/08/2025", "Congés d'été"], ["Koné", "Awa", "Congé annuel", "22/12/2025", "09/01/2026", ""]];
+    await importFile(rows); // premier import, en jours travaillés
+    const days = async () => (await s.ctx.db.leaveRequest.findMany({ orderBy: { startDate: "asc" } })).map((l) => Number(l.days));
+    expect(await days()).toEqual([15, 8, 7]);
+
+    await setLeaveCounting(s.ctx, leaveCountingSchema.parse({ calendarDays: true }));
+    const { p, r } = await importFile([rows[0]!, ["Koné", "Awa", "Maladie", "22/12/2025", "09/01/2026", "Grippe"]]);
+    expect(p).toMatchObject({ valid: 2, errors: 0, ignored: 0 });
+    expect(p.preview[0]!.messages.join(" ")).toContain("15 → 19 jours");
+    expect(p.preview[1]!.messages.join(" ")).toMatch(/2025 : 8 → 10 jours, type « Congé annuel » → « Maladie », motif mis à jour ; 2026 : 7 → 9 jours/);
+    expect(r).toMatchObject({ created: 2, failed: 0 });
+    const after = await s.ctx.db.leaveRequest.findMany({ orderBy: { startDate: "asc" }, include: { type: true } });
+    expect(after.map((l) => [Number(l.days), l.type.name, l.reason])).toEqual([[19, "Congé annuel", "Congés d'été"], [10, "Maladie", "Grippe"], [9, "Maladie", "Grippe"]]);
+    expect(after).toHaveLength(3); // corrigés, jamais doublés
+
+    // troisième passage : tout est déjà correct, rien n'est modifié
+    const again = await importFile([rows[0]!, ["Koné", "Awa", "Maladie", "22/12/2025", "09/01/2026", "Grippe"]]);
+    expect(again.p).toMatchObject({ valid: 0, ignored: 2 });
+  });
+
   it("par défaut en jours travaillés ; une fois en jours calendaires : demandes, soldes, import et rapport mensuel suivent", async () => {
     const s = await setup();
     expect(await leaveCountsCalendarDays(s.ctx.db)).toBe(false);
