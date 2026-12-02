@@ -11,8 +11,8 @@ import * as crm from "@/modules/crm/service";
 import { canSeePay } from "@/modules/hr/employees";
 import * as hrEmployees from "@/modules/hr/employees";
 import { employeeSchema } from "@/modules/hr/schemas";
-import { loadWorkDays } from "@/modules/hr/calendar";
-import { isoDay, workingDays } from "@/modules/hr/leave-calc";
+import { leaveCountsCalendarDays, loadWorkDays } from "@/modules/hr/calendar";
+import { isoDay, leaveDays } from "@/modules/hr/leave-calc";
 import { assertNoConflict } from "@/modules/hr/overlaps";
 import { audit } from "@/core/audit";
 import { movementSchema, productSchema } from "@/modules/inventory/schemas";
@@ -437,7 +437,7 @@ const LEAVE_FIELDS: FieldDef[] = [
   { key: "type", label: "Type de congé", required: true, hint: "Nom du type tel qu'il existe dans RH › Congés (ex. Congé annuel)", aliases: ["typedeconge", "typeconge", "type", "nature", "naturedeconge", "conge", "leavetype"] },
   { key: "start", label: "Date de début", required: true, aliases: ["datededebut", "datedebut", "debut", "du", "datededepart", "datedepart", "depart", "startdate"] },
   { key: "end", label: "Date de fin", required: true, hint: "Dernier jour de congé (inclus)", aliases: ["datedefin", "datefin", "fin", "au", "jusquau", "enddate"] },
-  { key: "days", label: "Nombre de jours", hint: "Vide = calculé (jours travaillés, fériés exclus)", aliases: ["nombredejours", "nbjours", "nbdejours", "jours", "duree", "nombrejours", "days"] },
+  { key: "days", label: "Nombre de jours", hint: "Vide = calculé selon le décompte des congés de l'entreprise (jours calendaires ou jours travaillés)", aliases: ["nombredejours", "nbjours", "nbdejours", "jours", "duree", "nombrejours", "days"] },
   { key: "reason", label: "Motif / commentaire", aliases: ["motif", "commentaire", "commentaires", "observation", "observations", "notes", "raison"] },
 ];
 
@@ -455,16 +455,17 @@ const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 const leavesDef: EntityDef = {
   key: "leaves", label: "Congés passés (historique)", module: "hr", permission: "hr.leave.approve",
-  note: "Reprend les congés déjà pris (ou déjà accordés), enregistrés directement comme approuvés, sans circuit de validation ni notification : ils comptent dans les jours pris et les soldes de chaque année. Importez d'abord vos salariés. Un congé à cheval sur deux années est découpé par année. Une ligne identique déjà importée est ignorée ; un chevauchement avec un congé, une permission, une absence ou un arrêt maladie existant est refusé.",
+  note: "Reprend les congés déjà pris (ou déjà accordés), enregistrés directement comme approuvés, sans circuit de validation ni notification : ils comptent dans les jours pris et les soldes de chaque année. Sans nombre de jours, la durée suit le décompte des congés de l'entreprise (jours calendaires ou travaillés, réglage dans RH › Congés › Types de congé). Importez d'abord vos salariés. Un congé à cheval sur deux années est découpé par année. Une ligne identique déjà importée est ignorée ; un chevauchement avec un congé, une permission, une absence ou un arrêt maladie existant est refusé.",
   fields: LEAVE_FIELDS,
   sample: ["", "KONÉ", "Awa", "", "Congé annuel", "04/08/2025", "22/08/2025", "", "Congés d'été"],
   async loadLookups(ctx) {
-    const [employees, types, leaves, holidays, workDays] = await Promise.all([
+    const [employees, types, leaves, holidays, workDays, calendarMode] = await Promise.all([
       ctx.db.employee.findMany({ where: { deletedAt: null }, select: { id: true, number: true, firstName: true, lastName: true, hireDate: true } }),
       ctx.db.leaveType.findMany({ select: { id: true, name: true } }),
       ctx.db.leaveRequest.findMany({ where: { status: { in: ["PENDING", "APPROVED"] } }, select: { employeeId: true, typeId: true, startDate: true, endDate: true, type: { select: { name: true } } } }),
       ctx.db.holiday.findMany({ select: { date: true } }),
       loadWorkDays(ctx.db),
+      leaveCountsCalendarDays(ctx.db),
     ]);
     const byNumber = new Map(employees.map((e) => [low(e.number), e]));
     const byName = new Map<string, typeof employees>();
@@ -480,6 +481,7 @@ const leavesDef: EntityDef = {
       byNumber, byName, types: new Map(types.map((t) => [key(t.name), t])), typeNames: types.map((t) => t.name),
       existing, known, matched: new Set<string>(), planned: new Map<string, LeaveSpan[]>(),
       calendar: { workDays: new Set(workDays), holidays: new Set(holidays.map((h) => isoDay(h.date))) },
+      calendarMode,
     };
   },
   prepare(_ctx, v, lk) {
@@ -513,7 +515,7 @@ const leavesDef: EntityDef = {
     if (errors.length > 0 || !emp || !type || !start || !end) return { errors, identity };
     if (utc(start) < emp.hireDate) errors.push(`Date de début : antérieure à l'embauche de ${emp.firstName} ${emp.lastName} (${isoDay(emp.hireDate).split("-").reverse().join("/")}).`);
 
-    const parts = yearSegments(start, end).map((p) => ({ ...p, days: workingDays(utc(p.start), utc(p.end), lk.calendar) }));
+    const parts = yearSegments(start, end).map((p) => ({ ...p, days: leaveDays(utc(p.start), utc(p.end), lk.calendar, lk.calendarMode) }));
     let segments: LeaveSegment[];
     if (typeof given === "number") {
       const span = Math.round((utc(end).getTime() - utc(start).getTime()) / 86_400_000) + 1;

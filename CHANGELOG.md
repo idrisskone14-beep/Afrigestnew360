@@ -2,6 +2,11 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## RH : congés comptés en jours calendaires (2026-12)
+- **Nouveau réglage « Décompte des congés »** (RH › Congés › Types de congé), pour toute l'entreprise : **jours calendaires** (tous les jours de la période, week-ends et fériés compris) ou **jours travaillés** (week-ends et fériés exclus, comportement par défaut inchangé).
+- Il s'applique aux nouvelles demandes de congé (et à leur aperçu), à l'import des congés passés et au rapport RH mensuel ; les soldes suivent. Les congés déjà enregistrés gardent leur nombre de jours. Permissions, absences, arrêts maladie et **paie** ne changent pas (une absence non payée reste retenue sur les jours travaillés).
+- Migration `leave_calendar_days` (colonne à valeur par défaut).
+
 ## RH : import des congés passés (2026-12)
 - **Nouvel import « Congés passés (historique) »** (bouton Importer de RH › Congés, ou Paramètres › Données ; modèle Excel téléchargeable) : salarié reconnu par ses colonnes **Nom** et **Prénom** (ou une seule colonne « Nom et prénoms », dans un ordre ou l'autre, accents et majuscules ignorés) ou par son **matricule** (facultatif), type de congé, dates de début et de fin, nombre de jours (facultatif : sinon calculé en jours travaillés, week-ends et fériés exclus), motif.
 - Les congés sont enregistrés **directement approuvés**, sans circuit de validation ni notification ; ils comptent dans les jours pris et les **soldes** de leur année. Un congé à cheval sur deux années est **découpé par année**.

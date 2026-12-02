@@ -266,6 +266,8 @@ model HrSettings {
   companyId String   @unique @db.Uuid
   // jours travaillés de la semaine (0 = dimanche … 6 = samedi) ; par défaut du lundi au vendredi
   workDays  Int[]    @default([1, 2, 3, 4, 5])
+  // décompte des congés : false = jours travaillés (week-ends et fériés exclus), true = jours calendaires (tous les jours de la période)
+  leaveCalendarDays Boolean @default(false)
   // Horaire de référence (heure locale « HH:MM »), pause facultative : sert aux retards et aux permissions horaires
   workStartTime           String  @default("08:00")
   workEndTime             String  @default("17:00")
