@@ -3,7 +3,7 @@
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
 ## RH : import des congés passés (2026-12)
-- **Nouvel import « Congés passés (historique) »** (bouton Importer de RH › Congés, ou Paramètres › Données ; modèle Excel téléchargeable) : salarié (matricule ou nom, dans les deux ordres), type de congé, dates de début et de fin, nombre de jours (facultatif : sinon calculé en jours travaillés, week-ends et fériés exclus), motif.
+- **Nouvel import « Congés passés (historique) »** (bouton Importer de RH › Congés, ou Paramètres › Données ; modèle Excel téléchargeable) : salarié reconnu par ses colonnes **Nom** et **Prénom** (ou une seule colonne « Nom et prénoms », dans un ordre ou l'autre, accents et majuscules ignorés) ou par son **matricule** (facultatif), type de congé, dates de début et de fin, nombre de jours (facultatif : sinon calculé en jours travaillés, week-ends et fériés exclus), motif.
 - Les congés sont enregistrés **directement approuvés**, sans circuit de validation ni notification ; ils comptent dans les jours pris et les **soldes** de leur année. Un congé à cheval sur deux années est **découpé par année**.
 - Refusés à la prévisualisation : salarié ou type inconnu, date avant l'embauche, période sans jour travaillé, nombre de jours incohérent, chevauchement avec un congé existant ou une autre ligne du fichier ; à l'import, chevauchement avec une permission, une absence ou un arrêt maladie. **Rejouable** sans doublon. Réservé à qui peut valider les congés.
 
