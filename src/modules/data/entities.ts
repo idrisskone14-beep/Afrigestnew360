@@ -429,7 +429,11 @@ const billsDef: EntityDef = {
 // ═══ Congés passés (historique) ═══════════════════════════════
 
 const LEAVE_FIELDS: FieldDef[] = [
-  { key: "employee", label: "Salarié (matricule ou nom)", required: true, hint: "Matricule, ou « Prénom Nom » / « NOM Prénom »", aliases: ["matricule", "numerosalarie", "numeroemploye", "salarie", "employe", "agent", "collaborateur", "nometprenom", "nomprenom", "prenometnom", "nomcomplet", "employee"] },
+  // le salarié se reconnaît à son matricule, ou à son nom et son prénom (deux colonnes, ou une seule « Nom et prénom ») : au moins l'un des deux
+  { key: "number", label: "Matricule", hint: "Facultatif si le nom et le prénom sont renseignés", aliases: ["matricule", "numerosalarie", "numeroemploye", "nmatricule", "numeromatricule", "employeeid"] },
+  { key: "lastName", label: "Nom", hint: "Nom de famille du salarié", aliases: ["nom", "nomdefamille", "nomsalarie", "lastname", "surname"] },
+  { key: "firstName", label: "Prénom", hint: "Prénom(s) du salarié", aliases: ["prenom", "prenoms", "prenomsalarie", "firstname"] },
+  { key: "employee", label: "Nom et prénom", hint: "Si nom et prénom sont dans une seule colonne (« Awa Koné » ou « KONÉ Awa »)", aliases: ["nometprenom", "nometprenoms", "nomsetprenoms", "nomprenom", "nomprenoms", "prenometnom", "prenomsetnom", "prenomnom", "nomcomplet", "salarie", "employe", "agent", "collaborateur", "employee"] },
   { key: "type", label: "Type de congé", required: true, hint: "Nom du type tel qu'il existe dans RH › Congés (ex. Congé annuel)", aliases: ["typedeconge", "typeconge", "type", "nature", "naturedeconge", "conge", "leavetype"] },
   { key: "start", label: "Date de début", required: true, aliases: ["datededebut", "datedebut", "debut", "du", "datededepart", "datedepart", "depart", "startdate"] },
   { key: "end", label: "Date de fin", required: true, hint: "Dernier jour de congé (inclus)", aliases: ["datedefin", "datefin", "fin", "au", "jusquau", "enddate"] },
@@ -453,7 +457,7 @@ const leavesDef: EntityDef = {
   key: "leaves", label: "Congés passés (historique)", module: "hr", permission: "hr.leave.approve",
   note: "Reprend les congés déjà pris (ou déjà accordés), enregistrés directement comme approuvés, sans circuit de validation ni notification : ils comptent dans les jours pris et les soldes de chaque année. Importez d'abord vos salariés. Un congé à cheval sur deux années est découpé par année. Une ligne identique déjà importée est ignorée ; un chevauchement avec un congé, une permission, une absence ou un arrêt maladie existant est refusé.",
   fields: LEAVE_FIELDS,
-  sample: ["EMP-00012", "Congé annuel", "04/08/2025", "22/08/2025", "", "Congés d'été"],
+  sample: ["", "KONÉ", "Awa", "", "Congé annuel", "04/08/2025", "22/08/2025", "", "Congés d'été"],
   async loadLookups(ctx) {
     const [employees, types, leaves, holidays, workDays] = await Promise.all([
       ctx.db.employee.findMany({ where: { deletedAt: null }, select: { id: true, number: true, firstName: true, lastName: true, hireDate: true } }),
@@ -480,17 +484,19 @@ const leavesDef: EntityDef = {
   },
   prepare(_ctx, v, lk) {
     const errors: string[] = [];
-    const who = (v.employee ?? "").trim();
+    const number = (v.number ?? "").trim();
+    const name = [(v.firstName ?? "").trim(), (v.lastName ?? "").trim()].filter(Boolean).join(" ") || (v.employee ?? "").trim();
+    const who = number || name;
     let emp: { id: string; number: string; firstName: string; lastName: string; hireDate: Date } | undefined;
-    if (!who) errors.push("Salarié : valeur requise.");
+    if (!number && !name) errors.push("Salarié : indiquez son matricule, ou son nom et son prénom.");
+    else if (number && lk.byNumber.get(low(number))) emp = lk.byNumber.get(low(number));
+    else if (number && !name) errors.push(`Matricule « ${number} » introuvable : vérifiez-le, ou indiquez le nom et le prénom du salarié.`);
     else {
-      emp = lk.byNumber.get(low(who));
-      if (!emp) {
-        const found = lk.byName.get(key(who)) ?? [];
-        if (found.length > 1) errors.push(`Plusieurs salariés s'appellent « ${who} » : indiquez le matricule.`);
-        else if (found.length === 0) errors.push(`Salarié « ${who} » introuvable (matricule ou nom) : importez d'abord vos salariés.`);
-        else emp = found[0];
-      }
+      // par le nom : « Prénom Nom » ou « Nom Prénom », sans tenir compte des accents ni des majuscules
+      const found = lk.byName.get(key(name)) ?? [];
+      if (found.length > 1) errors.push(`Plusieurs salariés s'appellent « ${name} » : indiquez le matricule.`);
+      else if (found.length === 0) errors.push(`Salarié « ${name} » introuvable${number ? ` (ni par le matricule « ${number} »)` : ""} : vérifiez l'orthographe, ou importez d'abord vos salariés.`);
+      else emp = found[0];
     }
     const typeName = (v.type ?? "").trim();
     const type: { id: string; name: string } | undefined = typeName ? lk.types.get(key(typeName)) : undefined;
