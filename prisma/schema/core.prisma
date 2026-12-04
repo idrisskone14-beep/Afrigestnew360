@@ -347,6 +347,7 @@ model Company {
   approvalDecisions     ApprovalDecision[]
   importJobs            ImportJob[]
   vehicles              Vehicle[]
+  vehicleCategories     VehicleCategory[]
   drivers               Driver[]
   vehicleAssignments    VehicleAssignment[]
   trips                 Trip[]

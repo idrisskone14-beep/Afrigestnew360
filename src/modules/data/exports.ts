@@ -96,12 +96,12 @@ export const EXPORTERS: Record<string, Exporter> = {
   vehicules: {
     module: "fleet", permissions: ["data.export.run", "fleet.vehicle.read"],
     async build(ctx) {
-      const rows = await ctx.db.vehicle.findMany({ where: { deletedAt: null }, orderBy: { plate: "asc" }, take: MAX_ROWS });
+      const rows = await ctx.db.vehicle.findMany({ where: { deletedAt: null }, orderBy: { plate: "asc" }, take: MAX_ROWS, include: { category: { select: { name: true } } } });
       const statuses: Record<string, string> = { ACTIVE: "En service", IN_MAINTENANCE: "En maintenance", OUT_OF_SERVICE: "Hors service", SOLD: "Vendu" };
       return {
         ...base(ctx), title: "Véhicules",
-        columns: [{ key: "plate", label: "Immatriculation", width: 16 }, { key: "name", label: "Appellation", width: 18 }, { key: "type", label: "Type", width: 10 }, { key: "brand", label: "Marque", width: 12 }, { key: "model", label: "Modèle", width: 12 }, { key: "year", label: "Année", type: "number", width: 7 }, { key: "odometer", label: "Kilométrage", type: "number" }, { key: "status", label: "Statut", width: 13 }],
-        rows: rows.map((r) => ({ plate: r.plate, name: r.name, type: r.type, brand: r.brand, model: r.model, year: r.year, odometer: r.odometer, status: statuses[r.status] ?? r.status })),
+        columns: [{ key: "plate", label: "Immatriculation", width: 16 }, { key: "name", label: "Appellation", width: 18 }, { key: "type", label: "Type", width: 10 }, { key: "category", label: "Typologie", width: 16 }, { key: "brand", label: "Marque", width: 12 }, { key: "model", label: "Modèle", width: 12 }, { key: "year", label: "Année", type: "number", width: 7 }, { key: "odometer", label: "Kilométrage", type: "number" }, { key: "status", label: "Statut", width: 13 }],
+        rows: rows.map((r) => ({ plate: r.plate, name: r.name, type: r.type, category: r.category?.name ?? "", brand: r.brand, model: r.model, year: r.year, odometer: r.odometer, status: statuses[r.status] ?? r.status })),
       };
     },
   },

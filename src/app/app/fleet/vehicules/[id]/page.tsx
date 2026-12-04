@@ -59,11 +59,11 @@ export default async function VehicleDetailPage({ params, searchParams }: { para
         <div>
           <p className="text-sm text-muted-foreground"><Link href="/app/fleet/vehicules" className="hover:text-foreground">Véhicules</Link> / {v.plate}</p>
           <h2 className="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{v.plate} <Status value={v.status} /></h2>
-          <p className="text-sm text-muted-foreground">{[label(VEHICLE_TYPES, v.type), v.brand, v.model, v.year].filter(Boolean).join(" · ")} — {v.odometer.toLocaleString("fr-FR")} km</p>
+          <p className="text-sm text-muted-foreground">{[label(VEHICLE_TYPES, v.type), v.category?.name, v.brand, v.model, v.year].filter(Boolean).join(" · ")} — {v.odometer.toLocaleString("fr-FR")} km</p>
         </div>
         {manage && (
           <div className="flex gap-2">
-            <VehicleDialog vehicle={{ ...v, acquisitionCost: d(v.acquisitionCost).toNumber() }} branches={opt.branches} costCenters={opt.costCenters} />
+            <VehicleDialog vehicle={{ ...v, acquisitionCost: d(v.acquisitionCost).toNumber() }} branches={opt.branches} costCenters={opt.costCenters} categories={v.category && !v.category.isActive ? [...opt.categories, { id: v.category.id, name: `${v.category.name} (désactivée)` }] : opt.categories} />
             <ActionButton action={archiveVehicleAction} input={{ id }} variant="outline" size="sm" label="Retirer" icon={<Archive className="size-4" />} redirectTo="/app/fleet/vehicules" success="Véhicule retiré" confirm={{ title: `Retirer ${v.plate} de la flotte ?`, description: "L'historique (missions, carburant, entretiens, PV) est conservé.", confirmLabel: "Retirer" }} />
           </div>
         )}

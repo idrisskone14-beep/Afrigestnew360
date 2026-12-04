@@ -40,6 +40,8 @@ export const vehicleSchema = z.object({
   plate: z.string().trim().min(3, "Immatriculation requise").max(20),
   name: text(80),
   type: E(VEHICLE_TYPES).default("TRUCK"),
+  /** Typologie de l'entreprise (Camion benne, Camion 6×4…), facultative. */
+  categoryId: emptyOr(uuid).optional(),
   brand: text(60),
   model: text(60),
   year: emptyOr(z.coerce.number().int().min(1950).max(2100)).optional(),
@@ -53,6 +55,13 @@ export const vehicleSchema = z.object({
   notes: text(1000),
 });
 export const updateVehicleSchema = vehicleSchema.extend({ id: uuid, status: E(VEHICLE_STATUSES).default("ACTIVE") });
+
+/** Typologies proposées pour démarrer (l'entreprise les renomme, en ajoute ou les désactive). */
+export const DEFAULT_VEHICLE_CATEGORIES = [
+  "Camion benne", "Camion 4×2", "Camion 6×4", "Camion 8×4", "Tracteur routier", "Semi-remorque", "Camion citerne", "Camion plateau", "Porte-char", "Camion toupie (malaxeur)", "Camion grue",
+] as const;
+export const vehicleCategorySchema = z.object({ name: z.string().trim().min(2, "Nom requis").max(60) });
+export const updateVehicleCategorySchema = vehicleCategorySchema.extend({ id: uuid, isActive: z.boolean() });
 
 export const driverSchema = z.object({
   fullName: z.string().trim().min(2, "Nom requis").max(120),

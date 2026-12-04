@@ -23,13 +23,14 @@ const EditBtn = ({ label, ...props }: { label: string } & BtnProps) => <Button s
 
 // ── Véhicules ─────────────────────────────────────────────────
 
-export interface VehicleRow { id: string; plate: string; name: string | null; type: string; brand: string | null; model: string | null; year: number | null; vin: string | null; fuelType: string; odometer: number; status: string; acquisitionDate: Date | null; acquisitionCost: number; branchId: string | null; costCenterId: string | null; notes: string | null }
+export interface VehicleRow { id: string; plate: string; name: string | null; type: string; categoryId?: string | null; brand: string | null; model: string | null; year: number | null; vin: string | null; fuelType: string; odometer: number; status: string; acquisitionDate: Date | null; acquisitionCost: number; branchId: string | null; costCenterId: string | null; notes: string | null }
 
-export function VehicleDialog({ vehicle, branches, costCenters }: { vehicle?: VehicleRow; branches: Opt[]; costCenters: Opt[] }) {
+export function VehicleDialog({ vehicle, branches, costCenters, categories = [] }: { vehicle?: VehicleRow; branches: Opt[]; costCenters: Opt[]; categories?: Opt[] }) {
   const fields: FieldSpec[] = [
     { name: "plate", label: "Immatriculation", required: true, placeholder: "CI-1234-AB-01" },
     { name: "name", label: "Appellation interne", placeholder: "Camion n°3" },
     { name: "type", label: "Type", kind: "select", required: true, options: VEHICLE_TYPES.map((t) => ({ value: t.value, label: t.label })) },
+    { name: "categoryId", label: "Typologie", kind: "select", options: opts(categories), emptyLabel: "— Non précisée —", hint: categories.length ? "Camion benne, 6×4… : liste gérée par « Typologies »" : "Créez vos typologies avec le bouton « Typologies » de la liste des véhicules" },
     { name: "fuelType", label: "Carburant", kind: "select", required: true, options: FUEL_TYPES.map((t) => ({ value: t.value, label: t.label })) },
     { name: "brand", label: "Marque" }, { name: "model", label: "Modèle" },
     { name: "year", label: "Année", kind: "number", step: "1" }, { name: "vin", label: "N° de châssis (VIN)" },
@@ -41,8 +42,8 @@ export function VehicleDialog({ vehicle, branches, costCenters }: { vehicle?: Ve
     { name: "notes", label: "Notes", kind: "textarea" },
   ];
   const initial: Values = vehicle
-    ? { plate: vehicle.plate, name: str(vehicle.name), type: vehicle.type, fuelType: vehicle.fuelType, brand: str(vehicle.brand), model: str(vehicle.model), year: str(vehicle.year), vin: str(vehicle.vin), odometer: str(vehicle.odometer), status: vehicle.status, acquisitionDate: dateIn(vehicle.acquisitionDate), acquisitionCost: str(vehicle.acquisitionCost), branchId: str(vehicle.branchId), costCenterId: str(vehicle.costCenterId), notes: str(vehicle.notes) }
-    : { plate: "", name: "", type: "TRUCK", fuelType: "DIESEL", brand: "", model: "", year: "", vin: "", odometer: "0", acquisitionDate: "", acquisitionCost: "0", branchId: "", costCenterId: "", notes: "" };
+    ? { plate: vehicle.plate, name: str(vehicle.name), type: vehicle.type, categoryId: str(vehicle.categoryId), fuelType: vehicle.fuelType, brand: str(vehicle.brand), model: str(vehicle.model), year: str(vehicle.year), vin: str(vehicle.vin), odometer: str(vehicle.odometer), status: vehicle.status, acquisitionDate: dateIn(vehicle.acquisitionDate), acquisitionCost: str(vehicle.acquisitionCost), branchId: str(vehicle.branchId), costCenterId: str(vehicle.costCenterId), notes: str(vehicle.notes) }
+    : { plate: "", name: "", type: "TRUCK", categoryId: "", fuelType: "DIESEL", brand: "", model: "", year: "", vin: "", odometer: "0", acquisitionDate: "", acquisitionCost: "0", branchId: "", costCenterId: "", notes: "" };
   return <EntityDialog wide title={vehicle ? `Modifier ${vehicle.plate}` : "Nouveau véhicule"} fields={fields} initial={initial} trigger={vehicle ? <Button size="sm" variant="outline"><Pencil className="size-4" /> Modifier</Button> : <AddBtn label="Nouveau véhicule" />} success={vehicle ? "Véhicule mis à jour" : "Véhicule ajouté"} onSubmit={(v) => (vehicle ? updateVehicleAction(p(v, { id: vehicle.id })) : createVehicleAction(p(v)))} />;
 }
 

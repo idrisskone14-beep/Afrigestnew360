@@ -8,7 +8,7 @@ import * as fines from "./fines";
 import * as ops from "./operations";
 import {
   assignmentSchema, complianceSchema, completeMaintenanceSchema, driverSchema, fineSchema, fineStatusSchema, finishTripSchema, fuelSchema, idSchema, maintenanceSchema, startTripSchema, tripSchema,
-  updateDriverSchema, updateFineSchema, updateMaintenanceSchema, updateTripSchema, updateVehicleSchema, vehicleSchema,
+  updateDriverSchema, updateFineSchema, updateMaintenanceSchema, updateTripSchema, updateVehicleCategorySchema, updateVehicleSchema, vehicleCategorySchema, vehicleSchema,
 } from "./schemas";
 import * as svc from "./service";
 
@@ -16,6 +16,9 @@ const M = "fleet";
 const bust = () => { revalidatePath("/app/fleet", "layout"); revalidatePath("/app/dashboard"); };
 
 // Véhicules, affectations, documents réglementaires
+export const createVehicleCategoryAction = defineTenantAction({ input: vehicleCategorySchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.createVehicleCategory(ctx, input); bust(); } });
+export const updateVehicleCategoryAction = defineTenantAction({ input: updateVehicleCategorySchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.updateVehicleCategory(ctx, input); bust(); } });
+export const addDefaultVehicleCategoriesAction = defineTenantAction({ input: z.object({}), module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx }) => { const added = await svc.addDefaultVehicleCategories(ctx); bust(); return { added }; } });
 export const createVehicleAction = defineTenantAction({ input: vehicleSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { const v = await svc.createVehicle(ctx, input); bust(); return { id: v.id }; } });
 export const updateVehicleAction = defineTenantAction({ input: updateVehicleSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.updateVehicle(ctx, input); bust(); } });
 export const archiveVehicleAction = defineTenantAction({ input: idSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.archiveVehicle(ctx, input.id); bust(); } });

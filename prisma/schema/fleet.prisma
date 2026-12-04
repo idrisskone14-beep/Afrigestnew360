@@ -79,6 +79,8 @@ model Vehicle {
   plate           String
   name            String?
   type            VehicleType   @default(TRUCK)
+  // typologie propre à l'entreprise (« Camion benne », « Camion 6×4 »…), en plus du type général
+  categoryId      String?       @db.Uuid
   brand           String?
   model           String?
   year            Int?
@@ -98,6 +100,7 @@ model Vehicle {
   deletedAt       DateTime?
 
   company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category    VehicleCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   assignments VehicleAssignment[]
   trips       Trip[]
   fuelLogs    FuelLog[]
@@ -107,6 +110,21 @@ model Vehicle {
 
   @@unique([companyId, plate])
   @@index([companyId, status])
+  @@index([companyId, categoryId])
+}
+
+// Typologies de véhicules définies par l'entreprise (Camion benne, Camion 6×4, Tracteur routier…) : précisent le type général.
+model VehicleCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  vehicles Vehicle[]
+
+  @@unique([companyId, name])
 }
 
 model Driver {
