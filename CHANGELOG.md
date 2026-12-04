@@ -2,6 +2,19 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## RH : modification des contrats (2026-12)
+- **Bouton « Modifier »** sur chaque ligne de l'historique des contrats (fiche salarié › Contrats) : type, dates de début et de fin, poste, salaire et notes se corrigent, par exemple un CDI saisi à tort avec une date de fin ou un salaire à 0.
+- Contrôles : pas de chevauchement avec un autre contrat du salarié, fin après le début, date de fin obligatoire pour un CDD.
+- Si le contrat corrigé est le plus récent, le **salaire de base et le poste** du salarié suivent (prochaines paies ; les bulletins déjà établis ne changent pas). Chaque correction est tracée dans le journal d'audit (avant → après).
+
+## Transport : attelage tracteur + remorque (porte-char, plateau) (2026-12)
+- **Nouvel encadré « Attelage »** sur la fiche d'un camion ou d'une remorque (Transport › Véhicules) : un porte-char ou un plateau, c'est **deux véhicules de plaques différentes**, un tracteur et une remorque, qu'on **attelle** à partir d'une date. Bouton « Atteler » (choix de la remorque depuis le tracteur, ou du tracteur depuis la remorque) et « Dételer » ; historique daté des attelages.
+- La **typologie de l'ensemble** (Porte-char, Camion plateau…) se choisit à l'attelage ; par défaut c'est celle de la remorque.
+- Un tracteur tire une seule remorque à la fois et une remorque n'est attelée qu'à un tracteur : un nouvel attelage termine la veille ceux en cours. Seuls les véhicules de type « Remorque » s'attellent.
+- **Liste des véhicules** : « Attelé à CI-… · Porte-char » / « Tirée par CI-… » sous l'immatriculation ; le filtre Typologie trouve aussi le tracteur qui forme l'ensemble.
+- **Missions** : on choisit le tracteur, la liste affiche son ensemble (« CI-4521-AB-01 + CI-5566-RM-01 (Porte-char) ») ; la remorque attelée est enregistrée sur la mission (mise à jour au départ réel), ne peut pas servir à deux missions en même temps, doit être en service et à jour d'assurance et de visite technique. Une remorque ne part plus seule en mission. Les missions apparaissent aussi sur la fiche de la remorque.
+- Migration `vehicle_coupling` (nouvelle table cloisonnée par entreprise, colonne facultative « remorque » sur les missions).
+
 ## Transport : typologie des véhicules (2026-12)
 - **Nouveau champ « Typologie »** sur la fiche véhicule, en plus du type général (Camion, Fourgon…) : *Camion benne*, *Camion 6×4*, *Tracteur routier*, *Camion citerne*… Facultatif.
 - **Liste propre à l'entreprise**, gérée par le bouton **« Typologies »** de Transport › Véhicules : ajout, renommage, désactivation (une typologie désactivée n'est plus proposée mais reste affichée sur les véhicules qui la portent), nombre de véhicules par typologie. Le bouton « Ajouter les typologies courantes » pré-remplit la liste (benne, 4×2, 6×4, 8×4, tracteur, semi-remorque, citerne, plateau, porte-char, toupie, grue). Doublons refusés (majuscules et accents ignorés).

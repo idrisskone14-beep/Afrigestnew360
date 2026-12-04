@@ -13,7 +13,7 @@ import { requireModulePage } from "@/core/tenant/guards";
 import { PAGE_SIZE, enumParam, parseListParams, type SearchParams } from "@/lib/list-params";
 import { fleetOptions } from "@/modules/fleet/lists";
 import { VEHICLE_STATUSES, VEHICLE_TYPES } from "@/modules/fleet/schemas";
-import { listVehicleCategories, listVehicles } from "@/modules/fleet/service";
+import { currentCouplings, listVehicleCategories, listVehicles } from "@/modules/fleet/service";
 import { VehicleDialog } from "@/modules/fleet/ui/fleet-dialogs";
 import { VehicleCategoriesDialog } from "@/modules/fleet/ui/vehicle-categories-dialog";
 
@@ -31,6 +31,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   const categoryId = enumParam(sp, "typologie", categories.map((c) => c.id));
   const { rows, total } = await listVehicles(ctx, { q: lp.q, status, type, categoryId, skip: lp.skip, take: lp.take });
   const opt = manage ? await fleetOptions(ctx) : null;
+  const ensembles = await currentCouplings(ctx, rows.map((v) => v.id));
   const typeLabel = (v: string) => VEHICLE_TYPES.find((t) => t.value === v)?.label ?? v;
 
   return (
@@ -51,7 +52,12 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
             <TableBody>
               {rows.map((v) => (
                 <TableRow key={v.id}><TableCell><RowBox id={v.id} /></TableCell>
-                  <TableCell><Link href={`/app/fleet/vehicules/${v.id}`} className="font-medium hover:text-brand">{v.plate}</Link>{v.name && <div className="text-xs text-muted-foreground">{v.name}</div>}</TableCell>
+                  <TableCell><Link href={`/app/fleet/vehicules/${v.id}`} className="font-medium hover:text-brand">{v.plate}</Link>{v.name && <div className="text-xs text-muted-foreground">{v.name}</div>}{(() => {
+                    const e = ensembles.get(v.id);
+                    if (!e) return null;
+                    const other = e.tractorId === v.id ? e.trailer : e.tractor;
+                    return <div className="text-xs text-muted-foreground">{e.tractorId === v.id ? "Attelé à" : "Tirée par"} <Link href={`/app/fleet/vehicules/${other.id}`} className="hover:text-brand">{other.plate}</Link>{e.category && <> · {e.category.name}</>}</div>;
+                  })()}</TableCell>
                   <TableCell className="hidden text-sm sm:table-cell">{typeLabel(v.type)}{v.category && <div className="text-xs text-muted-foreground">{v.category.name}</div>}</TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{[v.brand, v.model, v.year].filter(Boolean).join(" ") || "—"}</TableCell>
                   <TableCell className="text-right text-sm tabular">{v.odometer.toLocaleString("fr-FR")} km</TableCell>

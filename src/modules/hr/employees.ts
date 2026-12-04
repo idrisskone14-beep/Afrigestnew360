@@ -9,7 +9,7 @@ import type { TenantContext } from "@/core/tenant/context";
 import { formatMoney } from "@/lib/reference-data";
 import { assertOrgRefs } from "@/modules/org/service";
 import type { z } from "zod";
-import type { contractSchema, employeeSchema, terminateSchema, updateEmployeeSchema } from "./schemas";
+import type { contractSchema, employeeSchema, terminateSchema, updateContractSchema, updateEmployeeSchema } from "./schemas";
 import { assignmentChanged, recordAssignment } from "./staff";
 
 type Ctx = TenantContext;
@@ -174,6 +174,43 @@ export async function addContract(ctx: Ctx, input: z.output<typeof contractSchem
     return created;
   });
   await audit(ctx, { action: "hr.contract.create", resource: "EmploymentContract", resourceId: c.id, summary: `${ctx.user.name} a enregistré un contrat (${input.type}) pour ${emp.firstName} ${emp.lastName} dès le ${iso(start)}. Salaire de base : ${formatMoney(d(emp.baseSalary).toNumber(), emp.currency)} → ${formatMoney(salary.toNumber(), emp.currency)}.` });
+  return c;
+}
+
+/**
+ * Correction d'un contrat déjà enregistré (type, dates, poste, salaire, notes). Il ne doit pas chevaucher un autre contrat du salarié.
+ * S'il s'agit du contrat le plus récent, le salaire de base et le poste du salarié suivent (c'est le salaire de base qui alimente
+ * les prochaines paies ; les bulletins déjà établis ne changent pas).
+ */
+export async function updateContract(ctx: Ctx, input: z.output<typeof updateContractSchema>) {
+  const before = await ctx.db.employmentContract.findFirst({ where: { id: input.id }, include: { employee: true } });
+  if (!before || before.employee.deletedAt) throw notFound("Contrat");
+  const emp = before.employee;
+  const start = day(parseDate(input.startDate) ?? before.startDate);
+  const end = parseDate(input.endDate) ? day(parseDate(input.endDate)!) : null;
+  if (end && end < start) throw businessRule("La fin du contrat précède son début.");
+  if (input.type === "FIXED_TERM" && !end) throw businessRule("Un CDD doit avoir une date de fin.");
+  const salary = roundMoney(input.salary, ctx.company.currency);
+  const c = await ctx.tx(async (tx) => {
+    const others = await tx.employmentContract.findMany({ where: { employeeId: emp.id, id: { not: before.id } }, orderBy: { startDate: "asc" } });
+    const clash = others.find((o) => o.startDate <= (end ?? new Date(8.64e15)) && (!o.endDate || o.endDate >= start));
+    if (clash) throw businessRule(`Ces dates chevauchent un autre contrat du salarié (du ${iso(clash.startDate)}${clash.endDate ? ` au ${iso(clash.endDate)}` : ", en cours"}) : corrigez d'abord celui-ci.`);
+    const updated = await tx.employmentContract.update({ where: { id: before.id }, data: { type: input.type, startDate: start, endDate: end, jobTitle: blank(input.jobTitle), salary: salary.toString(), notes: blank(input.notes) } });
+    // contrat le plus récent : la fiche du salarié suit
+    if (!others.some((o) => o.startDate > start)) {
+      const upd = await tx.employee.update({ where: { id: emp.id }, data: { baseSalary: salary.toString(), ...(blank(input.jobTitle) ? { jobTitle: blank(input.jobTitle) } : {}) } });
+      if (assignmentChanged(emp, upd)) await recordAssignment(tx, ctx, emp.id, upd, start, "Contrat corrigé");
+    }
+    return updated;
+  });
+  const changes = [
+    before.type !== c.type && `type ${before.type} → ${c.type}`,
+    iso(before.startDate) !== iso(c.startDate) && `début ${iso(before.startDate)} → ${iso(c.startDate)}`,
+    (before.endDate ? iso(before.endDate) : "") !== (c.endDate ? iso(c.endDate) : "") && `fin ${before.endDate ? iso(before.endDate) : "aucune"} → ${c.endDate ? iso(c.endDate) : "aucune"}`,
+    (before.jobTitle ?? "") !== (c.jobTitle ?? "") && `poste « ${before.jobTitle ?? "—"} » → « ${c.jobTitle ?? "—"} »`,
+    !d(before.salary).eq(c.salary) && `salaire ${formatMoney(d(before.salary).toNumber(), emp.currency)} → ${formatMoney(d(c.salary).toNumber(), emp.currency)}`,
+  ].filter(Boolean);
+  await audit(ctx, { action: "hr.contract.update", resource: "EmploymentContract", resourceId: c.id, summary: `${ctx.user.name} a corrigé le contrat de ${emp.firstName} ${emp.lastName}${changes.length ? ` : ${changes.join(", ")}` : ""}.` });
   return c;
 }
 

@@ -7,7 +7,7 @@ import * as emp from "./employees";
 import * as lv from "./leave";
 import * as pp from "./people";
 import {
-  attendanceSchema, bulkAttendanceSchema, contractSchema, employeeSchema, evaluationSchema, idSchema, leaveRequestSchema, leaveTypeSchema, terminateSchema, trainingSchema,
+  attendanceSchema, bulkAttendanceSchema, contractSchema, updateContractSchema, employeeSchema, evaluationSchema, idSchema, leaveRequestSchema, leaveTypeSchema, terminateSchema, trainingSchema,
   updateEmployeeSchema, updateLeaveTypeSchema,
 } from "./schemas";
 
@@ -19,6 +19,7 @@ export const createEmployeeAction = defineTenantAction({ input: employeeSchema, 
 export const updateEmployeeAction = defineTenantAction({ input: updateEmployeeSchema, module: M, permission: "hr.employee.update", handler: async ({ ctx, input }) => { await emp.updateEmployee(ctx, input); bust(); } });
 export const terminateEmployeeAction = defineTenantAction({ input: terminateSchema, module: M, permission: "hr.employee.update", handler: async ({ ctx, input }) => { await emp.terminateEmployee(ctx, input); bust(); } });
 export const addContractAction = defineTenantAction({ input: contractSchema, module: M, permission: "hr.contract.manage", handler: async ({ ctx, input }) => { const c = await emp.addContract(ctx, input); bust(); return { id: c.id }; } });
+export const updateContractAction = defineTenantAction({ input: updateContractSchema, module: M, permission: "hr.contract.manage", handler: async ({ ctx, input }) => { await emp.updateContract(ctx, input); bust(); } });
 
 // Calendrier de travail (jours fériés, semaine travaillée)
 export const addHolidayAction = defineTenantAction({ input: cal.holidaySchema, module: M, permission: "hr.holiday.manage", handler: async ({ ctx, input }) => { await cal.addHoliday(ctx, input); bust(); } });

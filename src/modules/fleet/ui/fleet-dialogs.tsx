@@ -4,7 +4,7 @@ import { CircleDollarSign, Pencil, Play, Plus, Flag, CheckCircle2 } from "lucide
 import { Button } from "@/components/ui/button";
 import { EntityDialog, type FieldSpec, type Values } from "@/components/app/entity-dialog";
 import {
-  addComplianceAction, addFuelAction, addMaintenanceAction, assignDriverAction, completeMaintenanceAction, createDriverAction, createFineAction, createTripAction, createVehicleAction, finishTripAction,
+  addComplianceAction, addFuelAction, addMaintenanceAction, assignDriverAction, coupleVehiclesAction, completeMaintenanceAction, createDriverAction, createFineAction, createTripAction, createVehicleAction, finishTripAction,
   setFineStatusAction, startTripAction, updateDriverAction, updateFineAction, updateMaintenanceAction, updateTripAction, updateVehicleAction,
 } from "../actions";
 import { COMPLIANCE_KINDS, FINE_STATUSES, FUEL_TYPES, MAINTENANCE_TYPES, VEHICLE_STATUSES, VEHICLE_TYPES } from "../schemas";
@@ -75,6 +75,22 @@ export function AssignDialog({ vehicleId, drivers }: { vehicleId: string; driver
   return <EntityDialog title="Affecter un chauffeur" description="La nouvelle affectation met fin à la précédente la veille." fields={fields} initial={{ driverId: "", startDate: new Date().toISOString().slice(0, 10), note: "" }} trigger={<AddBtn label="Affecter" />} success="Affectation enregistrée" onSubmit={(v) => assignDriverAction(p(v, { vehicleId }))} />;
 }
 
+/**
+ * Attelage : depuis la fiche du tracteur on choisit la remorque, depuis celle de la remorque on choisit le tracteur.
+ * L'ensemble (deux immatriculations) forme un porte-char, un plateau… : sa typologie est par défaut celle de la remorque.
+ */
+export function CouplingDialog({ vehicleId, isTrailer, partners, categories }: { vehicleId: string; isTrailer: boolean; partners: Opt[]; categories: Opt[] }) {
+  const partner = isTrailer ? "tractorId" : "trailerId";
+  const fields: FieldSpec[] = [
+    { name: partner, label: isTrailer ? "Tracteur (camion)" : "Remorque / semi-remorque", kind: "select", required: true, options: opts(partners), hint: isTrailer ? undefined : "Seuls les véhicules de type « Remorque » en service sont proposés." },
+    { name: "startDate", label: "Attelé à partir du", kind: "date", required: true },
+    { name: "categoryId", label: "Typologie de l'ensemble", kind: "select", options: opts(categories), emptyLabel: "— Celle de la remorque —", hint: "Porte-char, plateau… : ce que forment les deux véhicules attelés." },
+    { name: "note", label: "Note" },
+  ];
+  const initial: Values = { [partner]: "", startDate: new Date().toISOString().slice(0, 10), categoryId: "", note: "" };
+  return <EntityDialog title={isTrailer ? "Atteler à un tracteur" : "Atteler une remorque"} description="Le nouvel attelage met fin la veille à celui en cours du tracteur et de la remorque." fields={fields} initial={initial} trigger={<AddBtn label="Atteler" />} success="Attelage enregistré" onSubmit={(v) => coupleVehiclesAction(p(v, isTrailer ? { trailerId: vehicleId } : { tractorId: vehicleId }))} />;
+}
+
 export function ComplianceDialog({ vehicleId }: { vehicleId: string }) {
   const fields: FieldSpec[] = [
     { name: "kind", label: "Type de document", kind: "select", required: true, options: COMPLIANCE_KINDS.map((t) => ({ value: t.value, label: t.label })) },
@@ -91,7 +107,7 @@ export interface TripRow { id: string; vehicleId: string; driverId: string; orig
 
 export function TripDialog({ trip, vehicles, drivers, customers, projects }: { trip?: TripRow; vehicles: Opt[]; drivers: Opt[]; customers: Opt[]; projects: Opt[] }) {
   const fields: FieldSpec[] = [
-    { name: "vehicleId", label: "Véhicule", kind: "select", required: true, options: opts(vehicles) },
+    { name: "vehicleId", label: "Véhicule", kind: "select", required: true, options: opts(vehicles), hint: "Porte-char, plateau : choisissez le tracteur, la remorque attelée part avec lui." },
     { name: "driverId", label: "Chauffeur", kind: "select", required: true, options: opts(drivers) },
     { name: "origin", label: "Départ", required: true }, { name: "destination", label: "Destination", required: true },
     { name: "plannedStart", label: "Départ prévu", kind: "datetime", required: true }, { name: "plannedEnd", label: "Arrivée prévue", kind: "datetime", hint: "Sans arrivée prévue : 24 h de réservation." },

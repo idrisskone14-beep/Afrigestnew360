@@ -16,13 +16,13 @@ import { requireModulePage } from "@/core/tenant/guards";
 import { fmtDate } from "@/lib/format";
 import { enumParam, type SearchParams } from "@/lib/list-params";
 import { formatMoney } from "@/lib/reference-data";
-import { archiveVehicleAction, deleteComplianceAction, deleteFuelAction, endAssignmentAction, createExpenseFromCostAction, deleteMaintenanceAction, cancelMaintenanceAction } from "@/modules/fleet/actions";
+import { archiveVehicleAction, endCouplingAction, deleteComplianceAction, deleteFuelAction, endAssignmentAction, createExpenseFromCostAction, deleteMaintenanceAction, cancelMaintenanceAction } from "@/modules/fleet/actions";
 import { vehicleEconomics } from "@/modules/fleet/costs";
 import { fleetOptions } from "@/modules/fleet/lists";
 import { fuelStats } from "@/modules/fleet/operations";
 import { COMPLIANCE_KINDS, FUEL_TYPES, MAINTENANCE_TYPES, VEHICLE_TYPES } from "@/modules/fleet/schemas";
-import { complianceStatus, getVehicle, listAssignments, listCompliance } from "@/modules/fleet/service";
-import { AssignDialog, CompleteMaintenanceDialog, ComplianceDialog, FuelDialog, MaintenanceDialog, VehicleDialog } from "@/modules/fleet/ui/fleet-dialogs";
+import { complianceStatus, getVehicle, listAssignments, listCompliance, listCouplings } from "@/modules/fleet/service";
+import { AssignDialog, CouplingDialog, CompleteMaintenanceDialog, ComplianceDialog, FuelDialog, MaintenanceDialog, VehicleDialog } from "@/modules/fleet/ui/fleet-dialogs";
 import { Info } from "@/components/app/info-item";
 import { EntityDocuments } from "@/modules/documents/ui/entity-documents";
 
@@ -71,7 +71,7 @@ export default async function VehicleDetailPage({ params, searchParams }: { para
 
       <QueryTabs tabs={tabs} current={tab} basePath={base} label="Sections du véhicule" />
 
-      {tab === "resume" && <Resume ctx={ctx} v={v} compliance={compliance} manage={manage} drivers={opt.drivers} />}
+      {tab === "resume" && <Resume ctx={ctx} v={v} compliance={compliance} manage={manage} drivers={opt.drivers} partners={v.type === "TRAILER" ? opt.tractors : opt.trailers} categories={opt.categories} />}
       {tab === "missions" && <Missions ctx={ctx} vehicleId={id} />}
       {tab === "carburant" && <Fuel ctx={ctx} vehicleId={id} vehicles={opt.vehicles} drivers={opt.drivers} />}
       {tab === "entretiens" && <Maintenance ctx={ctx} vehicleId={id} vehicles={opt.vehicles} suppliers={opt.suppliers} />}
@@ -108,8 +108,14 @@ export default async function VehicleDetailPage({ params, searchParams }: { para
 
 type Ctx = Awaited<ReturnType<typeof requireModulePage>>;
 
-async function Resume({ ctx, v, compliance, manage, drivers }: { ctx: Ctx; v: Awaited<ReturnType<typeof getVehicle>>; compliance: Awaited<ReturnType<typeof listCompliance>>; manage: boolean; drivers: { id: string; name: string }[] }) {
-  const assignments = await listAssignments(ctx, v.id);
+async function Resume({ ctx, v, compliance, manage, drivers, partners, categories }: { ctx: Ctx; v: Awaited<ReturnType<typeof getVehicle>>; compliance: Awaited<ReturnType<typeof listCompliance>>; manage: boolean; drivers: { id: string; name: string }[]; partners: { id: string; name: string }[]; categories: { id: string; name: string }[] }) {
+  const [assignments, couplings] = await Promise.all([listAssignments(ctx, v.id), listCouplings(ctx, v.id)]);
+  const isTrailer = v.type === "TRAILER";
+  const today = new Date().toISOString().slice(0, 10);
+  const live = (c: (typeof couplings)[number]) => c.startDate.toISOString().slice(0, 10) <= today && (!c.endDate || c.endDate.toISOString().slice(0, 10) >= today);
+  const ensemble = couplings.find(live);
+  const showCoupling = isTrailer || v.type === "TRUCK" || couplings.length > 0;
+  const other = (c: (typeof couplings)[number]) => (c.tractorId === v.id ? c.trailer : c.tractor);
   const current = assignments.find((a) => !a.endDate);
   const ins = complianceStatus(compliance, "INSURANCE"), vt = complianceStatus(compliance, "TECHNICAL_INSPECTION");
   return (
@@ -130,18 +136,33 @@ async function Resume({ ctx, v, compliance, manage, drivers }: { ctx: Ctx; v: Aw
           ))}
         </ul>
       </CardContent></Card>
+      {showCoupling && (
+        <Card className="lg:col-span-2"><CardHeader className="flex flex-row items-center justify-between"><CardTitle className="text-base">Attelage (tracteur + remorque)</CardTitle>{manage && v.status === "ACTIVE" && <CouplingDialog vehicleId={v.id} isTrailer={isTrailer} partners={partners} categories={categories} />}</CardHeader><CardContent>
+          <p className="mb-3 text-sm">{ensemble ? (
+            <>Ensemble {ensemble.category ? <span className="font-medium">{ensemble.category.name}</span> : null} : <Link href={`/app/fleet/vehicules/${ensemble.tractor.id}`} className="font-medium hover:text-brand">{ensemble.tractor.plate}</Link> (tracteur) + <Link href={`/app/fleet/vehicules/${ensemble.trailer.id}`} className="font-medium hover:text-brand">{ensemble.trailer.plate}</Link> (remorque), depuis le {fmtDate(ensemble.startDate)}</>
+          ) : isTrailer ? "Remorque dételée : attelez-la à un tracteur pour former un porte-char, un plateau…" : "Aucune remorque attelée. Un porte-char ou un plateau se forme en attelant une remorque (sa propre immatriculation) à ce tracteur."}</p>
+          {couplings.length > 0 && (
+            <ul className="divide-y text-sm">
+              {couplings.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2 py-2"><span>{c.tractorId === v.id ? "Remorque" : "Tracteur"} <Link href={`/app/fleet/vehicules/${other(c).id}`} className="font-medium hover:text-brand">{other(c).plate}</Link>{c.category && <> · {c.category.name}</>} <span className="text-xs text-muted-foreground">du {fmtDate(c.startDate)} {c.endDate ? `au ${fmtDate(c.endDate)}` : "à ce jour"}</span></span>
+                  {manage && !c.endDate && <ActionButton action={endCouplingAction} input={{ id: c.id }} variant="ghost" size="sm" label="Dételer" success="Remorque dételée" confirm={{ title: `Dételer ${c.trailer.plate} de ${c.tractor.plate} ?`, description: "L'attelage prend fin aujourd'hui ; son historique est conservé.", confirmLabel: "Dételer" }} />}</li>
+              ))}
+            </ul>
+          )}
+        </CardContent></Card>
+      )}
     </div>
   );
 }
 
 async function Missions({ ctx, vehicleId }: { ctx: Ctx; vehicleId: string }) {
-  const rows = await ctx.db.trip.findMany({ where: { vehicleId }, orderBy: { plannedStart: "desc" }, take: 50, include: { driver: { select: { fullName: true } } } });
+  const rows = await ctx.db.trip.findMany({ where: { OR: [{ vehicleId }, { trailerId: vehicleId }] }, orderBy: { plannedStart: "desc" }, take: 50, include: { driver: { select: { fullName: true } }, vehicle: { select: { plate: true } }, trailer: { select: { plate: true } } } });
   return (
     <Card className="overflow-hidden p-0"><Table>
       <TableHeader><TableRow><TableHead>Mission</TableHead><TableHead>Trajet</TableHead><TableHead className="hidden sm:table-cell">Chauffeur</TableHead><TableHead className="text-right">Km</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
       <TableBody>
         {rows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">Aucune mission.</TableCell></TableRow>}
-        {rows.map((t) => <TableRow key={t.id}><TableCell className="text-sm font-medium">{t.number}<div className="text-xs font-normal text-muted-foreground">{fmtDate(t.plannedStart)}</div></TableCell><TableCell className="text-sm">{t.origin} → {t.destination}</TableCell><TableCell className="hidden text-sm sm:table-cell">{t.driver.fullName}</TableCell><TableCell className="text-right text-sm tabular">{t.distanceKm?.toLocaleString("fr-FR") ?? "—"}</TableCell><TableCell><Status value={t.status} /></TableCell></TableRow>)}
+        {rows.map((t) => <TableRow key={t.id}><TableCell className="text-sm font-medium">{t.number}<div className="text-xs font-normal text-muted-foreground">{fmtDate(t.plannedStart)}</div></TableCell><TableCell className="text-sm">{t.origin} → {t.destination}{t.trailer && <div className="text-xs text-muted-foreground">Ensemble {t.vehicle.plate} + {t.trailer.plate}</div>}</TableCell><TableCell className="hidden text-sm sm:table-cell">{t.driver.fullName}</TableCell><TableCell className="text-right text-sm tabular">{t.distanceKm?.toLocaleString("fr-FR") ?? "—"}</TableCell><TableCell><Status value={t.status} /></TableCell></TableRow>)}
       </TableBody>
     </Table></Card>
   );

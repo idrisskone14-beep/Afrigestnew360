@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FormAlert } from "@/components/app/form-kit";
 import { todayInput } from "@/lib/format";
-import { addContractAction, createEmployeeAction, terminateEmployeeAction, updateEmployeeAction } from "../actions";
+import { addContractAction, updateContractAction, createEmployeeAction, terminateEmployeeAction, updateEmployeeAction } from "../actions";
 import { CONTRACT_TYPES, MARITAL_STATUSES, PAYOUT_METHODS } from "../schemas";
 import { missingFields } from "@/lib/required-fields";
 
@@ -101,24 +101,34 @@ export function EmployeeFormDialog({ employee, departments, branches, managers, 
   );
 }
 
-export function ContractDialog({ employeeId, currentSalary }: { employeeId: string; currentSalary: number }) {
+export interface ContractInit { id: string; type: string; startDate: string; endDate: string; jobTitle: string; salary: number; notes: string }
+
+/** Nouveau contrat, ou correction d'un contrat existant (`contract`). */
+export function ContractDialog({ employeeId, currentSalary, contract }: { employeeId: string; currentSalary: number; contract?: ContractInit }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const init = { type: "PERMANENT", startDate: todayInput(), endDate: "", jobTitle: "", salary: String(currentSalary || ""), notes: "" };
+  const init = contract
+    ? { type: contract.type, startDate: contract.startDate, endDate: contract.endDate, jobTitle: contract.jobTitle, salary: String(contract.salary), notes: contract.notes }
+    : { type: "PERMANENT", startDate: todayInput(), endDate: "", jobTitle: "", salary: String(currentSalary || ""), notes: "" };
   const [f, setF] = useState(init);
   const submit = () => start(async () => {
     setError(null);
-    const res = await addContractAction({ employeeId, type: f.type as "PERMANENT", startDate: f.startDate, endDate: f.endDate, jobTitle: f.jobTitle, salary: Number(f.salary || 0), notes: f.notes });
+    const values = { type: f.type as "PERMANENT", startDate: f.startDate, endDate: f.endDate, jobTitle: f.jobTitle, salary: Number(f.salary || 0), notes: f.notes };
+    const res = contract ? await updateContractAction({ id: contract.id, ...values }) : await addContractAction({ employeeId, ...values });
     if (!res.ok) return setError(errText(res.error));
-    toast.success("Contrat enregistré"); setOpen(false); router.refresh();
+    toast.success(contract ? "Contrat modifié" : "Contrat enregistré"); setOpen(false); router.refresh();
   });
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setError(null); setF(init); } }}>
-      <DialogTrigger asChild><Button variant="outline" size="sm"><FilePlus2 className="size-4" /> Nouveau contrat</Button></DialogTrigger>
+      <DialogTrigger asChild>{contract
+        ? <Button variant="ghost" size="sm" aria-label="Modifier le contrat"><Pencil className="size-4" /> Modifier</Button>
+        : <Button variant="outline" size="sm"><FilePlus2 className="size-4" /> Nouveau contrat</Button>}</DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>Nouveau contrat</DialogTitle><DialogDescription>Le contrat en cours est clôturé la veille et le salaire de base du salarié est mis à jour.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{contract ? "Modifier le contrat" : "Nouveau contrat"}</DialogTitle><DialogDescription>{contract
+          ? "Corrigez le type, les dates, le poste ou le salaire. Pour le contrat le plus récent, le salaire de base du salarié suit (prochaines paies ; les bulletins déjà établis ne changent pas)."
+          : "Le contrat en cours est clôturé la veille et le salaire de base du salarié est mis à jour."}</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><FormAlert message={error} /></div>
           <Field label="Type"><Select value={f.type} onValueChange={(v) => setF({ ...f, type: v })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{CONTRACT_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent></Select></Field>
@@ -127,7 +137,7 @@ export function ContractDialog({ employeeId, currentSalary }: { employeeId: stri
           <Field label="Fin" htmlFor="ct-end" hint="Obligatoire pour un CDD"><Input id="ct-end" type="date" value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></Field>
           <Field label="Poste" htmlFor="ct-job" className="sm:col-span-2"><Input id="ct-job" value={f.jobTitle} onChange={(e) => setF({ ...f, jobTitle: e.target.value })} /></Field>
           <Field label="Notes" htmlFor="ct-notes" className="sm:col-span-2"><Textarea id="ct-notes" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
-          <Button className="sm:col-span-2" disabled={pending} onClick={() => { const m = missingFields([[Number(f.salary) >= 0, "Salaire de base"], [Boolean(f.startDate), "Début"]]); if (m) return setError(m); submit(); }}>Enregistrer le contrat</Button>
+          <Button className="sm:col-span-2" disabled={pending} onClick={() => { const m = missingFields([[Number(f.salary) >= 0, "Salaire de base"], [Boolean(f.startDate), "Début"]]); if (m) return setError(m); submit(); }}>{contract ? "Enregistrer les modifications" : "Enregistrer le contrat"}</Button>
         </div>
       </DialogContent>
     </Dialog>

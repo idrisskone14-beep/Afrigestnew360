@@ -8,7 +8,7 @@ import { nextNumber } from "@/core/numbering";
 import type { TenantContext } from "@/core/tenant/context";
 import { formatMoney } from "@/lib/reference-data";
 import type { z } from "zod";
-import { DAY, applyOdometer, assertDriver, assertRoadworthy, assertVehicle, licenseValid, todayUtc } from "./service";
+import { DAY, applyOdometer, assertDriver, assertRoadworthy, assertVehicle, couplingAt, licenseValid, todayUtc } from "./service";
 import type { completeMaintenanceSchema, finishTripSchema, fuelSchema, maintenanceSchema, startTripSchema, tripSchema, updateMaintenanceSchema, updateTripSchema } from "./schemas";
 
 type Ctx = TenantContext;
@@ -33,22 +33,37 @@ const windowOf = (t: { plannedStart: Date; plannedEnd: Date | null; startedAt: D
   return { start, end: t.endedAt ?? t.plannedEnd ?? new Date(start.getTime() + DAY) };
 };
 
-/** Aucune autre mission (planifiée ou en cours) ne doit occuper le véhicule ni le chauffeur sur cette fenêtre. */
-async function assertAvailable(tx: Db, input: { vehicleId: string; driverId: string; start: Date; end: Date; ignoreTripId?: string }) {
+/** Aucune autre mission (planifiée ou en cours) ne doit occuper le véhicule, sa remorque ni le chauffeur sur cette fenêtre. */
+async function assertAvailable(tx: Db, input: { vehicleId: string; driverId: string; trailerId?: string | null; start: Date; end: Date; ignoreTripId?: string }) {
   const w = { start: input.start, end: input.end };
+  const trailer = input.trailerId ? [{ trailerId: input.trailerId }, { vehicleId: input.trailerId }] : [];
   const others = await tx.trip.findMany({
-    where: { status: { in: ["PLANNED", "IN_PROGRESS"] }, id: input.ignoreTripId ? { not: input.ignoreTripId } : undefined, OR: [{ vehicleId: input.vehicleId }, { driverId: input.driverId }] },
-    select: { number: true, vehicleId: true, driverId: true, plannedStart: true, plannedEnd: true, startedAt: true, endedAt: true },
+    where: { status: { in: ["PLANNED", "IN_PROGRESS"] }, id: input.ignoreTripId ? { not: input.ignoreTripId } : undefined, OR: [{ vehicleId: input.vehicleId }, { driverId: input.driverId }, ...trailer] },
+    select: { number: true, vehicleId: true, driverId: true, trailerId: true, plannedStart: true, plannedEnd: true, startedAt: true, endedAt: true },
   });
   for (const o of others) {
     if (!overlap(w, windowOf(o))) continue;
-    throw businessRule(`${o.vehicleId === input.vehicleId ? "Le véhicule" : "Le chauffeur"} est déjà occupé par la mission ${o.number} sur cette période.`);
+    const who = o.vehicleId === input.vehicleId ? "Le véhicule" : o.driverId === input.driverId ? "Le chauffeur" : "La remorque attelée";
+    throw businessRule(`${who} est déjà occupé${who === "La remorque attelée" ? "e" : ""} par la mission ${o.number} sur cette période.`);
   }
 }
 
-async function lockResources(tx: Db, vehicleId: string, driverId: string) {
-  await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${vehicleId}::uuid FOR UPDATE`;
+async function lockResources(tx: Db, vehicleId: string, driverId: string, trailerId?: string | null) {
+  for (const id of [vehicleId, trailerId].filter((x): x is string => !!x).sort()) await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${id}::uuid FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Driver" WHERE id = ${driverId}::uuid FOR UPDATE`;
+}
+
+/**
+ * Remorque de la mission : celle attelée au tracteur à la date indiquée (porte-char, plateau…). Une remorque ne part pas seule
+ * en mission ; attelée, elle doit être en service et en règle (assurance, visite technique renseignées).
+ */
+async function trailerFor(ctx: Ctx, vehicle: { id: string; type: string; plate: string }, at: Date): Promise<string | null> {
+  if (vehicle.type === "TRAILER") throw businessRule(`${vehicle.plate} est une remorque : planifiez la mission avec le tracteur auquel elle est attelée.`);
+  const c = await couplingAt(ctx.db, vehicle.id, at);
+  if (!c || c.tractorId !== vehicle.id) return null;
+  const trailer = await assertVehicle(ctx.db, c.trailerId, { active: true });
+  await assertRoadworthy(ctx.db, { ...trailer, type: "TRUCK" }, at); // la remorque est contrôlée comme un véhicule routier
+  return trailer.id;
 }
 
 async function checkTripRefs(ctx: Ctx, input: { customerId?: string; projectId?: string }) {
@@ -58,16 +73,16 @@ async function checkTripRefs(ctx: Ctx, input: { customerId?: string; projectId?:
 }
 
 export async function listTrips(ctx: Ctx, p: { status?: string; vehicleId?: string; driverId?: string; from?: Date; to?: Date; skip: number; take: number }) {
-  const where = { ...(p.status ? { status: p.status as never } : {}), vehicleId: p.vehicleId, driverId: p.driverId, ...(p.from || p.to ? { plannedStart: { ...(p.from ? { gte: p.from } : {}), ...(p.to ? { lt: p.to } : {}) } } : {}) };
+  const where = { ...(p.status ? { status: p.status as never } : {}), ...(p.vehicleId ? { OR: [{ vehicleId: p.vehicleId }, { trailerId: p.vehicleId }] } : {}), driverId: p.driverId, ...(p.from || p.to ? { plannedStart: { ...(p.from ? { gte: p.from } : {}), ...(p.to ? { lt: p.to } : {}) } } : {}) };
   const [total, rows] = await Promise.all([
     ctx.db.trip.count({ where }),
-    ctx.db.trip.findMany({ where, orderBy: { plannedStart: "desc" }, skip: p.skip, take: p.take, include: { vehicle: { select: { id: true, plate: true, odometer: true } }, driver: { select: { id: true, fullName: true } } } }),
+    ctx.db.trip.findMany({ where, orderBy: { plannedStart: "desc" }, skip: p.skip, take: p.take, include: { vehicle: { select: { id: true, plate: true, odometer: true } }, trailer: { select: { id: true, plate: true } }, driver: { select: { id: true, fullName: true } } } }),
   ]);
   return { total, rows };
 }
 
 export async function getTrip(ctx: Ctx, id: string) {
-  const t = await ctx.db.trip.findFirst({ where: { id }, include: { vehicle: { select: { id: true, plate: true } }, driver: { select: { id: true, fullName: true } } } });
+  const t = await ctx.db.trip.findFirst({ where: { id }, include: { vehicle: { select: { id: true, plate: true } }, trailer: { select: { id: true, plate: true } }, driver: { select: { id: true, fullName: true } } } });
   if (!t) throw notFound("Mission");
   return t;
 }
@@ -80,24 +95,26 @@ async function validateTrip(ctx: Ctx, input: z.output<typeof tripSchema>, ignore
   if (end && end <= start) throw businessRule("L'arrivée doit suivre le départ.");
   if (!licenseValid(driver, start)) throw businessRule(`Le permis de ${driver.fullName} est expiré à la date du départ.`);
   await assertRoadworthy(ctx.db, vehicle, start);
+  const trailerId = await trailerFor(ctx, vehicle, start);
   await checkTripRefs(ctx, { customerId: input.customerId || undefined, projectId: input.projectId || undefined });
-  return { vehicle, driver, start, end, ignoreTripId };
+  return { vehicle, driver, trailerId, start, end, ignoreTripId };
 }
 
 export async function createTrip(ctx: Ctx, input: z.output<typeof tripSchema>) {
   const v = await validateTrip(ctx, input);
   const trip = await ctx.tx(async (tx) => {
-    await lockResources(tx, v.vehicle.id, v.driver.id);
-    await assertAvailable(tx, { vehicleId: v.vehicle.id, driverId: v.driver.id, start: v.start, end: v.end ?? new Date(v.start.getTime() + DAY) });
+    await lockResources(tx, v.vehicle.id, v.driver.id, v.trailerId);
+    await assertAvailable(tx, { vehicleId: v.vehicle.id, driverId: v.driver.id, trailerId: v.trailerId, start: v.start, end: v.end ?? new Date(v.start.getTime() + DAY) });
     const number = await nextNumber(tx, ctx.company.id, "trip", v.start);
     return tx.trip.create({
+      include: { trailer: { select: { plate: true } } },
       data: {
-        companyId: ctx.company.id, number, vehicleId: v.vehicle.id, driverId: v.driver.id, origin: input.origin.trim(), destination: input.destination.trim(), purpose: blank(input.purpose), plannedStart: v.start, plannedEnd: v.end,
+        companyId: ctx.company.id, number, vehicleId: v.vehicle.id, trailerId: v.trailerId, driverId: v.driver.id, origin: input.origin.trim(), destination: input.destination.trim(), purpose: blank(input.purpose), plannedStart: v.start, plannedEnd: v.end,
         cargo: blank(input.cargo), customerId: input.customerId || null, projectId: input.projectId || null, revenue: roundMoney(input.revenue, ctx.company.currency).toString(), notes: blank(input.notes), createdById: ctx.user.id,
       },
     });
   });
-  await audit(ctx, { action: "fleet.trip.create", resource: "Trip", resourceId: trip.id, summary: `${ctx.user.name} a planifié la mission ${trip.number} (${trip.origin} → ${trip.destination}, ${v.vehicle.plate}, ${v.driver.fullName}).` });
+  await audit(ctx, { action: "fleet.trip.create", resource: "Trip", resourceId: trip.id, summary: `${ctx.user.name} a planifié la mission ${trip.number} (${trip.origin} → ${trip.destination}, ${v.vehicle.plate}${trip.trailer ? ` + ${trip.trailer.plate}` : ""}, ${v.driver.fullName}).` });
   return trip;
 }
 
@@ -106,11 +123,11 @@ export async function updateTrip(ctx: Ctx, input: z.output<typeof updateTripSche
   if (before.status !== "PLANNED") throw businessRule("Seule une mission planifiée peut être modifiée.");
   const v = await validateTrip(ctx, input, input.id);
   const trip = await ctx.tx(async (tx) => {
-    await lockResources(tx, v.vehicle.id, v.driver.id);
-    await assertAvailable(tx, { vehicleId: v.vehicle.id, driverId: v.driver.id, start: v.start, end: v.end ?? new Date(v.start.getTime() + DAY), ignoreTripId: input.id });
+    await lockResources(tx, v.vehicle.id, v.driver.id, v.trailerId);
+    await assertAvailable(tx, { vehicleId: v.vehicle.id, driverId: v.driver.id, trailerId: v.trailerId, start: v.start, end: v.end ?? new Date(v.start.getTime() + DAY), ignoreTripId: input.id });
     return tx.trip.update({
       where: { id: input.id },
-      data: { vehicleId: v.vehicle.id, driverId: v.driver.id, origin: input.origin.trim(), destination: input.destination.trim(), purpose: blank(input.purpose), plannedStart: v.start, plannedEnd: v.end, cargo: blank(input.cargo), customerId: input.customerId || null, projectId: input.projectId || null, revenue: roundMoney(input.revenue, ctx.company.currency).toString(), notes: blank(input.notes) },
+      data: { vehicleId: v.vehicle.id, trailerId: v.trailerId, driverId: v.driver.id, origin: input.origin.trim(), destination: input.destination.trim(), purpose: blank(input.purpose), plannedStart: v.start, plannedEnd: v.end, cargo: blank(input.cargo), customerId: input.customerId || null, projectId: input.projectId || null, revenue: roundMoney(input.revenue, ctx.company.currency).toString(), notes: blank(input.notes) },
     });
   });
   await audit(ctx, { action: "fleet.trip.update", resource: "Trip", resourceId: trip.id, summary: `${ctx.user.name} a modifié la mission ${trip.number}.` });
@@ -126,14 +143,15 @@ export async function startTrip(ctx: Ctx, input: z.output<typeof startTripSchema
   const now = new Date();
   if (!licenseValid(driver, now)) throw businessRule(`Le permis de ${driver.fullName} est expiré.`);
   await assertRoadworthy(ctx.db, vehicle, now);
+  const trailerId = await trailerFor(ctx, vehicle, now); // l'attelage a pu changer depuis la planification
   const startKm = km(input.startKm) ?? vehicle.odometer;
   if (startKm < vehicle.odometer) throw businessRule(`Kilométrage de départ inférieur au compteur du véhicule (${vehicle.odometer.toLocaleString("fr-FR")} km).`);
   const started = await ctx.tx(async (tx) => {
-    await lockResources(tx, vehicle.id, driver.id);
-    const busy = await tx.trip.findFirst({ where: { status: "IN_PROGRESS", id: { not: t.id }, OR: [{ vehicleId: vehicle.id }, { driverId: driver.id }] }, select: { number: true } });
-    if (busy) throw businessRule(`Le véhicule ou le chauffeur est déjà en mission (${busy.number}).`);
+    await lockResources(tx, vehicle.id, driver.id, trailerId);
+    const busy = await tx.trip.findFirst({ where: { status: "IN_PROGRESS", id: { not: t.id }, OR: [{ vehicleId: vehicle.id }, { driverId: driver.id }, ...(trailerId ? [{ trailerId }] : [])] }, select: { number: true } });
+    if (busy) throw businessRule(`Le véhicule, sa remorque ou le chauffeur est déjà en mission (${busy.number}).`);
     await applyOdometer(tx, vehicle.id, startKm);
-    const claim = await tx.trip.updateMany({ where: { id: t.id, status: "PLANNED" }, data: { status: "IN_PROGRESS", startedAt: now, startKm } });
+    const claim = await tx.trip.updateMany({ where: { id: t.id, status: "PLANNED" }, data: { status: "IN_PROGRESS", startedAt: now, startKm, trailerId } });
     if (claim.count !== 1) throw businessRule("Cette mission a déjà démarré.");
     return tx.trip.findFirstOrThrow({ where: { id: t.id } });
   });

@@ -6,7 +6,7 @@ import { businessRule, conflict, notFound } from "@/core/errors";
 import type { TenantContext } from "@/core/tenant/context";
 import { assertOrgRefs } from "@/modules/org/service";
 import type { z } from "zod";
-import { DEFAULT_VEHICLE_CATEGORIES, type assignmentSchema, type complianceSchema, type driverSchema, type updateDriverSchema, type updateVehicleCategorySchema, type updateVehicleSchema, type vehicleCategorySchema, type vehicleSchema } from "./schemas";
+import { DEFAULT_VEHICLE_CATEGORIES, type assignmentSchema, type complianceSchema, type couplingSchema, type driverSchema, type updateDriverSchema, type updateVehicleCategorySchema, type updateVehicleSchema, type vehicleCategorySchema, type vehicleSchema } from "./schemas";
 
 type Ctx = TenantContext;
 const blank = (v?: string | null) => (v && v.trim() ? v.trim() : null);
@@ -115,8 +115,11 @@ export async function listVehicles(ctx: Ctx, p: { q?: string; status?: string; t
     deletedAt: null,
     ...(p.status ? { status: p.status as never } : {}),
     ...(p.type ? { type: p.type as never } : {}),
-    ...(p.categoryId ? { categoryId: p.categoryId } : {}),
-    ...(p.q ? { OR: [{ plate: { contains: p.q.replace(/\s+/g, "-").toUpperCase() } }, { name: { contains: p.q, mode: "insensitive" as const } }, { brand: { contains: p.q, mode: "insensitive" as const } }, { model: { contains: p.q, mode: "insensitive" as const } }] } : {}),
+    AND: [
+      // typologie : celle du véhicule, ou celle de l'ensemble (porte-char, plateau…) dont il fait partie aujourd'hui
+      ...(p.categoryId ? [{ OR: [{ categoryId: p.categoryId }, { towing: { some: { categoryId: p.categoryId, ...activeOn(todayUtc()) } } }, { towedBy: { some: { categoryId: p.categoryId, ...activeOn(todayUtc()) } } }] }] : []),
+      ...(p.q ? [{ OR: [{ plate: { contains: p.q.replace(/\s+/g, "-").toUpperCase() } }, { name: { contains: p.q, mode: "insensitive" as const } }, { brand: { contains: p.q, mode: "insensitive" as const } }, { model: { contains: p.q, mode: "insensitive" as const } }] }] : []),
+    ],
   };
   const [total, rows] = await Promise.all([ctx.db.vehicle.count({ where }), ctx.db.vehicle.findMany({ where, orderBy: [{ status: "asc" }, { plate: "asc" }], skip: p.skip, take: p.take, include: { category: { select: { id: true, name: true } } } })]);
   return { total, rows };
@@ -261,6 +264,65 @@ export async function driverAt(db: Pick<Db, "trip" | "vehicleAssignment">, vehic
   const day = todayUtc(at);
   const a = await db.vehicleAssignment.findFirst({ where: { vehicleId, startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] }, orderBy: { startDate: "desc" }, select: { driverId: true } });
   return a?.driverId ?? null;
+}
+
+// ═══ Attelages tracteur + remorque (porte-char, plateau…) ═════
+
+/** Attelage en vigueur à une date (jour) : commencé ce jour-là ou avant, pas encore terminé. */
+const activeOn = (day: Date) => ({ startDate: { lte: day }, OR: [{ endDate: null }, { endDate: { gte: day } }] });
+const couplingInclude = { tractor: { select: { id: true, plate: true } }, trailer: { select: { id: true, plate: true } }, category: { select: { id: true, name: true } } } as const;
+
+/**
+ * Attelle une remorque à un tracteur à partir d'une date : l'ensemble (deux immatriculations) forme un porte-char, un plateau…
+ * Un tracteur tire une seule remorque à la fois et une remorque n'est attelée qu'à un tracteur : les attelages en cours de l'un
+ * ou de l'autre prennent fin la veille. La typologie de l'ensemble est celle choisie, sinon celle de la remorque.
+ */
+export async function coupleVehicles(ctx: Ctx, input: z.output<typeof couplingSchema>) {
+  const tractor = await assertVehicle(ctx.db, input.tractorId, { active: true });
+  const trailer = await assertVehicle(ctx.db, input.trailerId, { active: true });
+  if (tractor.type === "TRAILER") throw businessRule(`${tractor.plate} est une remorque : choisissez le tracteur (camion) qui la tire.`);
+  if (trailer.type !== "TRAILER") throw businessRule(`${trailer.plate} n'est pas enregistré comme remorque : passez son type à « Remorque » pour l'atteler.`);
+  const start = parseDate(input.startDate)!;
+  const chosen = await categoryFor(ctx, input.categoryId || undefined);
+  const categoryId = chosen ?? (trailer.categoryId && (await ctx.db.vehicleCategory.findFirst({ where: { id: trailer.categoryId, isActive: true }, select: { id: true } })) ? trailer.categoryId : null);
+  const c = await ctx.tx(async (tx) => {
+    // verrou dans un ordre stable : deux attelages simultanés ne se croisent pas
+    for (const id of [tractor.id, trailer.id].sort()) await tx.$queryRaw`SELECT id FROM "Vehicle" WHERE id = ${id}::uuid FOR UPDATE`;
+    const open = await tx.vehicleCoupling.findMany({ where: { OR: [{ tractorId: tractor.id }, { trailerId: trailer.id }], AND: [{ OR: [{ endDate: null }, { endDate: { gte: start } }] }] }, include: couplingInclude });
+    const later = open.find((o) => o.startDate >= start);
+    if (later) throw businessRule(`Un attelage ${later.tractor.plate} + ${later.trailer.plate} commence le ${later.startDate.toISOString().slice(0, 10)} : le nouvel attelage doit être le plus récent.`);
+    for (const o of open) await tx.vehicleCoupling.update({ where: { id: o.id }, data: { endDate: new Date(start.getTime() - DAY) } });
+    return tx.vehicleCoupling.create({ data: { companyId: ctx.company.id, tractorId: tractor.id, trailerId: trailer.id, categoryId, startDate: start, note: blank(input.note) }, include: couplingInclude });
+  });
+  await audit(ctx, { action: "fleet.coupling.create", resource: "VehicleCoupling", resourceId: c.id, summary: `${ctx.user.name} a attelé la remorque ${trailer.plate} au tracteur ${tractor.plate}${c.category ? ` (${c.category.name})` : ""} à partir du ${start.toISOString().slice(0, 10)}.` });
+  return c;
+}
+
+/** Dételle : l'attelage prend fin aujourd'hui (ou le jour où il commence, s'il est à venir). */
+export async function endCoupling(ctx: Ctx, id: string) {
+  const c = await ctx.db.vehicleCoupling.findFirst({ where: { id }, include: couplingInclude });
+  if (!c) throw notFound("Attelage");
+  if (c.endDate) throw businessRule("Cet attelage est déjà terminé.");
+  const today = todayUtc();
+  await ctx.db.vehicleCoupling.update({ where: { id }, data: { endDate: c.startDate > today ? c.startDate : today } });
+  await audit(ctx, { action: "fleet.coupling.end", resource: "VehicleCoupling", resourceId: id, summary: `${ctx.user.name} a dételé la remorque ${c.trailer.plate} du tracteur ${c.tractor.plate}.` });
+}
+
+/** Historique des attelages d'un véhicule (qu'il soit tracteur ou remorque), du plus récent au plus ancien. */
+export const listCouplings = (ctx: Pick<Ctx, "db">, vehicleId: string) =>
+  ctx.db.vehicleCoupling.findMany({ where: { OR: [{ tractorId: vehicleId }, { trailerId: vehicleId }] }, orderBy: { startDate: "desc" }, include: couplingInclude, take: 50 });
+
+/** Attelage en vigueur pour un véhicule (tracteur ou remorque) à une date. */
+export const couplingAt = (db: Pick<Db, "vehicleCoupling">, vehicleId: string, at: Date = new Date()) =>
+  db.vehicleCoupling.findFirst({ where: { AND: [{ OR: [{ tractorId: vehicleId }, { trailerId: vehicleId }] }, activeOn(todayUtc(at))] }, orderBy: { startDate: "desc" }, include: couplingInclude });
+
+/** Attelages en vigueur aujourd'hui pour une liste de véhicules (affichage des ensembles dans les listes). */
+export async function currentCouplings(ctx: Pick<Ctx, "db">, vehicleIds: string[]) {
+  if (!vehicleIds.length) return new Map<string, Awaited<ReturnType<typeof listCouplings>>[number]>();
+  const rows = await ctx.db.vehicleCoupling.findMany({ where: { AND: [{ OR: [{ tractorId: { in: vehicleIds } }, { trailerId: { in: vehicleIds } }] }, activeOn(todayUtc())] }, orderBy: { startDate: "desc" }, include: couplingInclude });
+  const map = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) for (const id of [r.tractorId, r.trailerId]) if (!map.has(id)) map.set(id, r);
+  return map;
 }
 
 // ═══ Assurances, visites techniques, documents réglementaires ═

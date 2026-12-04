@@ -7,6 +7,7 @@ import * as costs from "./costs";
 import * as fines from "./fines";
 import * as ops from "./operations";
 import {
+  couplingSchema,
   assignmentSchema, complianceSchema, completeMaintenanceSchema, driverSchema, fineSchema, fineStatusSchema, finishTripSchema, fuelSchema, idSchema, maintenanceSchema, startTripSchema, tripSchema,
   updateDriverSchema, updateFineSchema, updateMaintenanceSchema, updateTripSchema, updateVehicleCategorySchema, updateVehicleSchema, vehicleCategorySchema, vehicleSchema,
 } from "./schemas";
@@ -24,6 +25,8 @@ export const updateVehicleAction = defineTenantAction({ input: updateVehicleSche
 export const archiveVehicleAction = defineTenantAction({ input: idSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.archiveVehicle(ctx, input.id); bust(); } });
 export const assignDriverAction = defineTenantAction({ input: assignmentSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.assignDriver(ctx, input); bust(); } });
 export const endAssignmentAction = defineTenantAction({ input: idSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.endAssignment(ctx, input.id); bust(); } });
+export const coupleVehiclesAction = defineTenantAction({ input: couplingSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.coupleVehicles(ctx, input); bust(); } });
+export const endCouplingAction = defineTenantAction({ input: idSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.endCoupling(ctx, input.id); bust(); } });
 export const addComplianceAction = defineTenantAction({ input: complianceSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.addCompliance(ctx, input); bust(); } });
 export const deleteComplianceAction = defineTenantAction({ input: idSchema, module: M, permission: "fleet.vehicle.manage", handler: async ({ ctx, input }) => { await svc.deleteCompliance(ctx, input.id); bust(); } });
 

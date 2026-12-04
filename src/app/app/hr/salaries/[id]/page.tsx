@@ -110,7 +110,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: { par
       )}
 
       {tab === "affectations" && <AssignmentsTab ctx={ctx} employeeId={id} canEdit={edit} departments={departments.map((d) => ({ value: d.id, label: d.name }))} branches={branches.map((b) => ({ value: b.id, label: b.name }))} managers={managers.filter((m) => m.id !== id).map((m) => ({ value: m.id, label: `${m.lastName} ${m.firstName}` }))} current={{ jobTitle: e.jobTitle, departmentId: e.departmentId, branchId: e.branchId, managerId: e.managerId }} />}
-      {tab === "contrats" && pay && <ContractsTab ctxId={id} cur={cur} canAdd={ctx.can("hr.contract.manage") && e.status !== "TERMINATED"} salary={e.baseSalary ? num(e.baseSalary) : 0} ctx={ctx} />}
+      {tab === "contrats" && pay && <ContractsTab ctxId={id} cur={cur} canAdd={ctx.can("hr.contract.manage") && e.status !== "TERMINATED"} canEdit={ctx.can("hr.contract.manage")} salary={e.baseSalary ? num(e.baseSalary) : 0} ctx={ctx} />}
       {tab === "conges" && <LeaveTab ctx={ctx} employeeId={id} />}
       {tab === "evaluations" && canEval && <EvaluationsTab ctx={ctx} employeeId={id} active={e.status !== "TERMINATED"} />}
       {tab === "paie" && ctx.hasModule("payroll") && ctx.can("hr.payroll.manage") && <PayTab ctx={ctx} employeeId={id} cur={cur} active={e.status !== "TERMINATED"} />}
@@ -123,7 +123,8 @@ export default async function EmployeeDetailPage({ params, searchParams }: { par
 type PageCtx = Awaited<ReturnType<typeof requirePagePermission>>;
 const Info = ({ label, children }: { label: string; children: React.ReactNode }) => <div><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium">{children}</p></div>;
 
-async function ContractsTab({ ctxId, ctx, cur, canAdd, salary }: { ctxId: string; ctx: PageCtx; cur: string; canAdd: boolean; salary: number }) {
+async function ContractsTab({ ctxId, ctx, cur, canAdd, canEdit, salary }: { ctxId: string; ctx: PageCtx; cur: string; canAdd: boolean; canEdit: boolean; salary: number }) {
+  const ymd = (v: Date | null) => (v ? v.toISOString().slice(0, 10) : "");
   const contracts = await listContracts(ctx, ctxId);
   return (
     <Card className="overflow-hidden">
@@ -131,10 +132,10 @@ async function ContractsTab({ ctxId, ctx, cur, canAdd, salary }: { ctxId: string
       <CardContent className="p-0">
         {contracts.length === 0 ? <p className="px-6 pb-6 text-sm text-muted-foreground">Aucun contrat enregistré.</p> : (
           <Table>
-            <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Début</TableHead><TableHead>Fin</TableHead><TableHead className="hidden sm:table-cell">Poste</TableHead><TableHead className="text-right">Salaire</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Début</TableHead><TableHead>Fin</TableHead><TableHead className="hidden sm:table-cell">Poste</TableHead><TableHead className="text-right">Salaire</TableHead>{canEdit && <TableHead className="w-28"><span className="sr-only">Actions</span></TableHead>}</TableRow></TableHeader>
             <TableBody>
               {contracts.map((c) => (
-                <TableRow key={c.id}><TableCell className="text-sm font-medium">{CONTRACT_TYPES.find((t) => t.value === c.type)?.label}</TableCell><TableCell className="text-sm">{fmtDate(c.startDate)}</TableCell><TableCell className="text-sm">{c.endDate ? fmtDate(c.endDate) : "en cours"}</TableCell><TableCell className="hidden text-sm sm:table-cell">{c.jobTitle ?? "—"}</TableCell><TableCell className="text-right text-sm tabular">{formatMoney(num(c.salary), cur)}</TableCell></TableRow>
+                <TableRow key={c.id}><TableCell className="text-sm font-medium">{CONTRACT_TYPES.find((t) => t.value === c.type)?.label}</TableCell><TableCell className="text-sm">{fmtDate(c.startDate)}</TableCell><TableCell className="text-sm">{c.endDate ? fmtDate(c.endDate) : "en cours"}</TableCell><TableCell className="hidden text-sm sm:table-cell">{c.jobTitle ?? "—"}</TableCell><TableCell className="text-right text-sm tabular">{formatMoney(num(c.salary), cur)}</TableCell>{canEdit && <TableCell className="text-right"><ContractDialog employeeId={ctxId} currentSalary={salary} contract={{ id: c.id, type: c.type, startDate: ymd(c.startDate), endDate: ymd(c.endDate), jobTitle: c.jobTitle ?? "", salary: num(c.salary), notes: c.notes ?? "" }} /></TableCell>}</TableRow>
               ))}
             </TableBody>
           </Table>

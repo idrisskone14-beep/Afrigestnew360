@@ -61,6 +61,8 @@ export const contractSchema = z.object({
   notes: text(500),
 });
 
+export const updateContractSchema = contractSchema.omit({ employeeId: true }).extend({ id: uuid });
+
 export const leaveTypeSchema = z.object({
   name: z.string().trim().min(2, "Nom requis").max(80), annualDays: z.coerce.number().min(0).max(366).default(0), paid: z.boolean().default(true),
   accrual: z.enum(["UPFRONT", "MONTHLY"]).default("UPFRONT"),

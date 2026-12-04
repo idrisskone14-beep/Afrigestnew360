@@ -102,7 +102,12 @@ model Vehicle {
   company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   category    VehicleCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   assignments VehicleAssignment[]
-  trips       Trip[]
+  trips       Trip[]              @relation("TripVehicle")
+  // missions où ce véhicule était la remorque attelée
+  trailerTrips Trip[]             @relation("TripTrailer")
+  // attelages : comme tracteur, ou comme remorque
+  towing      VehicleCoupling[]   @relation("CouplingTractor")
+  towedBy     VehicleCoupling[]   @relation("CouplingTrailer")
   fuelLogs    FuelLog[]
   maintenance MaintenanceRecord[]
   compliance  VehicleCompliance[]
@@ -123,6 +128,7 @@ model VehicleCategory {
 
   company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   vehicles Vehicle[]
+  couplings VehicleCoupling[]
 
   @@unique([companyId, name])
 }
@@ -171,11 +177,36 @@ model VehicleAssignment {
   @@index([companyId, driverId])
 }
 
+// Attelage tracteur + remorque (deux véhicules, deux immatriculations) : ensemble porte-char, plateau… daté comme une affectation.
+model VehicleCoupling {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @db.Uuid
+  tractorId  String    @db.Uuid
+  trailerId  String    @db.Uuid
+  // typologie de l'ensemble (« Porte-char », « Camion plateau »…) ; par défaut celle de la remorque
+  categoryId String?   @db.Uuid
+  startDate  DateTime  @db.Date
+  endDate    DateTime? @db.Date
+  note       String?
+  createdAt  DateTime  @default(now())
+
+  company  Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tractor  Vehicle          @relation("CouplingTractor", fields: [tractorId], references: [id], onDelete: Cascade)
+  trailer  Vehicle          @relation("CouplingTrailer", fields: [trailerId], references: [id], onDelete: Cascade)
+  category VehicleCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, tractorId, startDate])
+  @@index([companyId, trailerId, startDate])
+  @@index([companyId, categoryId])
+}
+
 model Trip {
   id           String     @id @default(uuid()) @db.Uuid
   companyId    String     @db.Uuid
   number       String
   vehicleId    String     @db.Uuid
+  // remorque attelée au tracteur pour cette mission (porte-char, plateau…) : déduite de l'attelage à la date de départ
+  trailerId    String?    @db.Uuid
   driverId     String     @db.Uuid
   origin       String
   destination  String
@@ -200,11 +231,13 @@ model Trip {
   updatedAt    DateTime   @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  vehicle Vehicle  @relation("TripVehicle", fields: [vehicleId], references: [id], onDelete: Restrict)
+  trailer Vehicle? @relation("TripTrailer", fields: [trailerId], references: [id], onDelete: Restrict)
   driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, number])
   @@index([companyId, vehicleId, plannedStart])
+  @@index([companyId, trailerId])
   @@index([companyId, driverId, plannedStart])
   @@index([companyId, status])
 }
