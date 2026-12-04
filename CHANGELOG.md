@@ -11,6 +11,7 @@ Format : une entrée par phase livrée, des changements les plus récents aux pl
   - **séparateur** au choix : FAC-2026-00001, FAC/2026/00001, FAC.2026.00001 ou FAC202600001 ;
   - **prochain numéro**, pour reprendre la suite d'une numérotation existante. Il ne peut jamais être inférieur ou égal au dernier numéro émis, pour éviter les doublons.
 - Chaque modification est tracée dans le journal d'audit.
+- **Correctif PDF** : un titre long (« Bon de commande fournisseur ») se réduit pour tenir sur une ligne à côté du logo ; s'il passe à la ligne, le numéro du document est imprimé dessous au lieu de le chevaucher.
 - Migration `document_customization` (couleurs de l'entreprise, séparateur de numérotation).
 
 ## Transport : carte de transporteur (2026-12)

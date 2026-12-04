@@ -133,8 +133,15 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
         /* format non supporté par pdfkit : on continue sans logo */
       }
     }
-    pdf.fillColor(INK).font("Helvetica-Bold").fontSize(28).text(sentenceCase(doc.title), left + width / 2, y, { width: width / 2, align: "right", lineBreak: false });
-    pdf.fillColor(MUTED).font("Helvetica").fontSize(10).text(`N° ${doc.number}`, left + width / 2, y + 36, { width: width / 2, align: "right" });
+    // titre sur une seule ligne : la taille diminue pour les intitulés longs (« Bon de commande fournisseur ») ;
+    // au-delà, il passe à la ligne et le numéro se place toujours SOUS le titre, jamais par-dessus
+    // le titre peut occuper toute la place laissée à droite du logo (170 pt)
+    const title = sentenceCase(doc.title), titleW = width - 185;
+    pdf.font("Helvetica-Bold");
+    let size = 28;
+    while (size > 18 && pdf.fontSize(size).widthOfString(title) > titleW) size -= 1;
+    pdf.fillColor(INK).fontSize(size).text(title, right - titleW, y, { width: titleW, align: "right" });
+    pdf.fillColor(MUTED).font("Helvetica").fontSize(10).text(`N° ${doc.number}`, left + width / 2, pdf.y + 4, { width: width / 2, align: "right" });
     if (doc.status) pdf.fillColor(doc.status.color).font("Helvetica-Bold").fontSize(9).text(doc.status.label.toUpperCase(), left + width / 2, pdf.y + 3, { width: width / 2, align: "right" });
     y = Math.max(pdf.y, y + 76) + 26;
 
