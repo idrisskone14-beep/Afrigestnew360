@@ -5,7 +5,7 @@ import { DOCUMENT_BRAND } from "@/core/pdf/legal-footer";
 import type { TenantContext } from "@/core/tenant/context";
 import { issuer } from "@/modules/sales/pdf";
 
-const INK = "#0F172A", MUTED = "#64748B", BRAND = "#007A58", LINE = "#E2E8F0";
+const MUTED = "#64748B", LINE = "#E2E8F0";
 
 export interface Sheet {
   title: string;
@@ -20,6 +20,7 @@ export interface Sheet {
 /** Fiche A4 générique (en-tête de l'entreprise, sections libellé/valeur, zone de signatures, pied de page légal) pour les registres RH. */
 export async function renderSheet(ctx: TenantContext, s: Sheet): Promise<Buffer> {
   const base = await issuer(ctx);
+  const { accent: BRAND, ink: INK } = base.theme;
   return new Promise<Buffer>((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: `${s.title} ${s.number}`, Author: base.issuer.name } });
     const chunks: Buffer[] = [];
@@ -58,7 +59,7 @@ export async function renderSheet(ctx: TenantContext, s: Sheet): Promise<Buffer>
     pdf.fillColor(MUTED).font("Helvetica").fontSize(8.5);
     s.signatures.forEach((label, i) => pdf.text(label, left + i * w, sy, { width: w - 8 }));
     if (s.note) pdf.fillColor(MUTED).fontSize(7.5).text(s.note, left, sy + 60, { width });
-    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, brand: `${DOCUMENT_BRAND}. ${s.footer}` });
+    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, ink: INK, brand: `${DOCUMENT_BRAND}. ${s.footer}` });
     pdf.end();
   });
 }

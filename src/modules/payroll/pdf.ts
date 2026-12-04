@@ -10,7 +10,7 @@ import { getPayslip, periodLabel } from "./service";
 export const PAYROLL_PDF_PERMISSION = { payslip: "hr.payslip.read" } as const;
 export type PayrollPdfKind = keyof typeof PAYROLL_PDF_PERMISSION;
 
-const INK = "#0F172A", MUTED = "#64748B", BRAND = "#007A58", LINE = "#E2E8F0";
+const MUTED = "#64748B", LINE = "#E2E8F0";
 const PAYOUT: Record<string, string> = { BANK_TRANSFER: "Virement", CASH: "Espèces", MOBILE_MONEY: "Mobile money" };
 const pdfDate = (d: Date | null | undefined) => (d ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "UTC" }).format(d) : "—");
 const pct = (n: number) => `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 }).format(n)} %`.replace(/[  ]/g, " ");
@@ -24,6 +24,7 @@ export async function buildPayrollPdf(ctx: TenantContext, kind: PayrollPdfKind, 
   void kind;
   const s = await getPayslip(ctx, id);
   const base = await issuer(ctx);
+  const { accent: BRAND, ink: INK } = base.theme;
   const cur = s.run.currency;
   const data = await new Promise<Buffer>((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: `Bulletin de paie ${s.number ?? "(brouillon)"}`, Author: base.issuer.name } });
@@ -116,7 +117,7 @@ export async function buildPayrollPdf(ctx: TenantContext, kind: PayrollPdfKind, 
       pdf.fillColor(INK).font("Helvetica-Bold").fontSize(9).text("Coût total employeur", left + 6, y, { width: 300 });
       pdf.text(pdfMoney(num(s.employerCost), cur), right - 130, y, { width: 130, align: "right" });
     }
-    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, brand: `${DOCUMENT_BRAND}. À conserver sans limitation de durée.` });
+    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, ink: INK, brand: `${DOCUMENT_BRAND}. À conserver sans limitation de durée.` });
     pdf.end();
   });
   return { data, filename: `bulletin-${s.number ?? s.id.slice(0, 8)}.pdf` };

@@ -13,7 +13,7 @@ export interface PreviewData {
   /** Texte affiché à la place du numéro tant qu'il n'est pas attribué. */
   numberPlaceholder?: string;
   currency: string;
-  issuer: { name: string; lines: string[]; footer: string; logoUrl: string | null };
+  issuer: { name: string; lines: string[]; footer: string; logoUrl: string | null; theme?: { accent: string; ink: string; onAccent: string } };
   recipient: { name: string; lines: string[] } | null;
   dates: { label: string; value: string }[];
   lines: PreviewLine[];
@@ -29,7 +29,7 @@ const num = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigit
 export function DocumentPreview({ data }: { data: PreviewData }) {
   const m = (n: number) => formatMoney(n, data.currency);
   return (
-    <article aria-label={`Aperçu du ${data.title.toLowerCase()}`} className="mx-auto w-full max-w-[860px] rounded-sm bg-white p-6 text-[#06192B] shadow-[0_2px_20px_rgb(11_12_36/0.18)] sm:p-9">
+    <article aria-label={`Aperçu du ${data.title.toLowerCase()}`} style={{ "--doc-accent": data.issuer.theme?.accent ?? "#007A58", "--doc-ink": data.issuer.theme?.ink ?? "#06192B", "--doc-on-accent": data.issuer.theme?.onAccent ?? "#FFFFFF" } as React.CSSProperties} className="mx-auto w-full max-w-[860px] rounded-sm bg-white p-6 text-[var(--doc-ink)] shadow-[0_2px_20px_rgb(11_12_36/0.18)] sm:p-9">
       <header className="flex items-start justify-between gap-4">
         <div className="min-h-16 min-w-0">
           {data.issuer.logoUrl && (
@@ -45,12 +45,12 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
 
       <section className="mt-8 grid gap-5 sm:grid-cols-2">
         <div>
-          <p className="text-[11px] text-[#007A58]">Émetteur</p>
+          <p className="text-[11px] text-[var(--doc-accent)]">Émetteur</p>
           <p className="mt-0.5 text-sm font-bold uppercase">{data.issuer.name}</p>
           {data.issuer.lines.map((l) => <p key={l} className="text-[11px] leading-snug text-[#4B6073]">{l}</p>)}
         </div>
         <div>
-          <p className="text-[11px] text-[#007A58]">Client</p>
+          <p className="text-[11px] text-[var(--doc-accent)]">Client</p>
           {data.recipient ? (
             <>
               <p className="mt-0.5 text-sm font-bold">{data.recipient.name}</p>
@@ -63,7 +63,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
       <div className="mt-6 flex justify-end gap-8 text-right">
         {data.dates.map((d) => (
           <div key={d.label}>
-            <p className="text-[11px] text-[#007A58]">{d.label}</p>
+            <p className="text-[11px] text-[var(--doc-accent)]">{d.label}</p>
             <p className="text-sm font-bold">{d.value}</p>
           </div>
         ))}
@@ -72,7 +72,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-xs">
           <thead>
-            <tr className="bg-[#007A58] text-white">
+            <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]">
               <th className="px-2 py-2 text-left font-bold">Désignations</th>
               <th className="px-2 py-2 text-right font-bold">Qté</th>
               <th className="px-2 py-2 text-right font-bold">Prix u. HT</th>
@@ -100,7 +100,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
       <div className="mt-6 grid items-start gap-5 sm:grid-cols-[1fr_15rem]">
         <table className="w-full max-w-[17rem] border-collapse text-xs">
           <thead>
-            <tr className="bg-[#007A58] text-white">
+            <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]">
               <th className="px-2 py-2 text-left font-bold">Base</th>
               <th className="px-2 py-2 text-right font-bold">Taux</th>
               <th className="px-2 py-2 text-right font-bold">Montant TVA</th>
@@ -118,7 +118,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
         </table>
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="bg-[#007A58] text-white"><th colSpan={2} className="px-2 py-2 text-left font-bold">Récapitulatif</th></tr>
+            <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]"><th colSpan={2} className="px-2 py-2 text-left font-bold">Récapitulatif</th></tr>
           </thead>
           <tbody>
             {data.totals.map((t) => (
@@ -133,13 +133,13 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
 
       {data.notes && (
         <section className="mt-6">
-          <p className="text-[11px] text-[#007A58]">Notes</p>
+          <p className="text-[11px] text-[var(--doc-accent)]">Notes</p>
           <p className="whitespace-pre-line text-xs">{data.notes}</p>
         </section>
       )}
       {data.terms && (
         <section className="mt-4">
-          <p className="text-[11px] text-[#007A58]">Paiement et mentions</p>
+          <p className="text-[11px] text-[var(--doc-accent)]">Paiement et mentions</p>
           <p className="whitespace-pre-line text-xs">{data.terms}</p>
         </section>
       )}

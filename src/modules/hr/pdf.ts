@@ -16,7 +16,7 @@ import { ACCIDENT_KINDS, CNPS_STATUSES, QUALIFICATIONS } from "./registers-schem
 export const HR_PDF_PERMISSION = { hr_accident: "hr.accident.read", hr_sanction: "hr.sanction.read", hr_equipment: "hr.equipment.read" } as const;
 export type HrPdfKind = keyof typeof HR_PDF_PERMISSION;
 
-const INK = "#0F172A", MUTED = "#64748B", BRAND = "#007A58", LINE = "#E2E8F0";
+const MUTED = "#64748B", LINE = "#E2E8F0";
 const fr = (d: Date | null | undefined) => (d ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(d) : "—");
 const label = (list: readonly { value: string; label: string }[], v: string) => list.find((x) => x.value === v)?.label ?? v;
 
@@ -26,6 +26,7 @@ export async function buildHrPdf(ctx: TenantContext, kind: HrPdfKind, id: string
   if (kind === "hr_equipment") return equipmentSheet(ctx, id);
   const a = await getAccident(ctx, id);
   const base = await issuer(ctx);
+  const { accent: BRAND, ink: INK } = base.theme;
   await audit(ctx, { action: "hr.accident.pdf", resource: "WorkAccident", resourceId: a.id, summary: `${ctx.user.name} a édité la fiche PDF du dossier d'accident ${a.number}.` });
   const data = await new Promise<Buffer>((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: `Fiche d'accident ${a.number}`, Author: base.issuer.name } });
@@ -80,7 +81,7 @@ export async function buildHrPdf(ctx: TenantContext, kind: HrPdfKind, id: string
     pdf.fillColor(MUTED).font("Helvetica").fontSize(8.5);
     pdf.text("Le salarié", left, sy, { width: width / 3 }); pdf.text("L'employeur", left + width / 3, sy, { width: width / 3 }); pdf.text("Responsable sécurité / RH", left + (2 * width) / 3, sy, { width: width / 3 });
     pdf.fillColor(MUTED).fontSize(7.5).text("Document interne de suivi. Ne remplace ni la déclaration officielle, ni les registres légaux de l'entreprise.", left, sy + 60, { width });
-    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, brand: `${DOCUMENT_BRAND}. Document confidentiel : données de santé et de sécurité.` });
+    drawPdfFooters(pdf, { text: base.issuer.footer, left, width, ink: INK, brand: `${DOCUMENT_BRAND}. Document confidentiel : données de santé et de sécurité.` });
     pdf.end();
   });
   return { data, filename: `accident-${a.number}.pdf` };

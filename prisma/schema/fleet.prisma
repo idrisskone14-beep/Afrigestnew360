@@ -62,6 +62,8 @@ enum ComplianceKind {
   INSURANCE
   TECHNICAL_INSPECTION
   REGISTRATION
+  // carte de transporteur (autorisation de transport routier de marchandises)
+  TRANSPORT_CARD
   OTHER
 }
 

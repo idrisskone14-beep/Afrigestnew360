@@ -75,6 +75,8 @@ model NumberingConfig {
   padding     Int      @default(5)
   withYear    Boolean  @default(true)
   resetYearly Boolean  @default(true)
+  // séparateur entre préfixe, année et numéro : « - », « / », « . » ou aucun
+  separator   String   @default("-")
   updatedAt   DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)

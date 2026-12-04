@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { notFound } from "@/core/errors";
 import { num } from "@/core/money";
 import { renderBusinessDocument, type BusinessDocument, type PdfLine } from "@/core/pdf/business-document";
+import { documentTheme, type DocumentTheme } from "@/core/pdf/theme";
 import { legalFooterLine } from "@/core/pdf/legal-footer";
 import { readCompanyLogo } from "@/core/storage";
 import type { TenantContext } from "@/core/tenant/context";
@@ -32,12 +33,12 @@ export const PDF_PERMISSION: Record<PdfKind, string> = {
   quote: "sales.quote.read", order: "sales.order.read", delivery: "sales.delivery.read", invoice: "finance.invoice.read", "credit-note": "finance.credit_note.read", receipt: "finance.payment.read",
 };
 
-export async function issuer(ctx: Ctx): Promise<Pick<BusinessDocument, "issuer" | "logo">> {
+export async function issuer(ctx: Ctx): Promise<Pick<BusinessDocument, "issuer" | "logo"> & { theme: DocumentTheme }> {
   const c = await ctx.db.company.findFirstOrThrow({ where: { id: ctx.company.id } });
   const logo = await readCompanyLogo(c.id).catch(() => null);
   const lines = [c.address, [c.city, c.country ? countryName(c.country) : null].filter(Boolean).join(", "), [c.phone, c.email].filter(Boolean).join(" · ")].filter((x): x is string => Boolean(x));
   const legal = [c.legalName, c.legalForm, c.rccm ? `RCCM ${c.rccm}` : "", c.taxId ? `${taxIdLabel(c.country)} ${c.taxId}` : ""].filter(Boolean) as string[];
-  return { issuer: { name: c.tradeName ?? c.legalName, lines, legal, footer: legalFooterLine(c) }, logo: logo && logo.mime !== "image/webp" ? logo.data : null };
+  return { issuer: { name: c.tradeName ?? c.legalName, lines, legal, footer: legalFooterLine(c) }, logo: logo && logo.mime !== "image/webp" ? logo.data : null, theme: documentTheme(c) };
 }
 
 /** Coordonnées d'un tiers sur un document ; l'identifiant fiscal porte le sigle de son pays (NCC…), à défaut celui de l'entreprise. */

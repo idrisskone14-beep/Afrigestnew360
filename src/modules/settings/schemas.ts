@@ -44,10 +44,17 @@ export const taxSchema = z.object({
 export const updateTaxSchema = taxSchema.extend({ id: uuid, isActive: z.boolean().default(true) });
 export const taxIdSchema = z.object({ id: uuid });
 
+/** Couleurs des documents : #RRGGBB, ou vide pour revenir aux couleurs par défaut. */
+const hexOrEmpty = z.union([z.literal(""), z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Couleur au format #RRGGBB")]);
+export const documentThemeSchema = z.object({ accentColor: hexOrEmpty, textColor: hexOrEmpty });
+
 export const numberingSchema = z.object({
   key: z.string().min(1),
   prefix: z.string().trim().min(1, "Préfixe requis").max(10).regex(/^[A-Za-z0-9_-]+$/, "Lettres, chiffres, - ou _"),
   padding: z.coerce.number().int().min(1).max(10),
   withYear: z.boolean(),
   resetYearly: z.boolean(),
+  separator: z.enum(["-", "/", ".", ""]).default("-"),
+  /** Prochain numéro à attribuer (reprise d'une numérotation existante) : jamais en dessous du dernier émis. */
+  nextNumber: z.union([z.literal(""), z.coerce.number().int().min(1).max(999_999_999)]).optional(),
 });

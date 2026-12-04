@@ -59,7 +59,7 @@ export type AttentionKind = "insurance" | "inspection" | "registration" | "docum
 export interface AttentionItem { kind: AttentionKind; severity: "danger" | "warning"; label: string; date: Date | null; vehicleId?: string; driverId?: string; href: string }
 
 const KIND_LABEL: Record<string, { kind: AttentionKind; label: string }> = {
-  INSURANCE: { kind: "insurance", label: "Assurance" }, TECHNICAL_INSPECTION: { kind: "inspection", label: "Visite technique" }, REGISTRATION: { kind: "registration", label: "Carte grise" }, OTHER: { kind: "document", label: "Document" },
+  INSURANCE: { kind: "insurance", label: "Assurance" }, TECHNICAL_INSPECTION: { kind: "inspection", label: "Visite technique" }, REGISTRATION: { kind: "registration", label: "Carte grise" }, TRANSPORT_CARD: { kind: "document", label: "Carte de transporteur" }, OTHER: { kind: "document", label: "Document" },
 };
 const fr = (dt: Date) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "UTC" }).format(dt);
 
@@ -85,10 +85,10 @@ export async function fleetAttention(db: Db, companyId: string, today = todayUtc
   for (const v of vehicles) {
     const recs = compliance.filter((c) => c.vehicleId === v.id);
     const road = (ROAD_TYPES as readonly string[]).includes(v.type) && v.status === "ACTIVE";
-    for (const kind of ["INSURANCE", "TECHNICAL_INSPECTION", "REGISTRATION", "OTHER"] as const) {
+    for (const kind of ["INSURANCE", "TECHNICAL_INSPECTION", "REGISTRATION", "TRANSPORT_CARD", "OTHER"] as const) {
       const hasKind = recs.some((r) => r.kind === kind);
       if (!hasKind) {
-        if (road && kind !== "REGISTRATION" && kind !== "OTHER") items.push({ kind: "missing", severity: "warning", label: `${KIND_LABEL[kind]!.label} non renseignée — ${v.plate}`, date: null, vehicleId: v.id, href: vlink(v.id) });
+        if (road && (kind === "INSURANCE" || kind === "TECHNICAL_INSPECTION")) items.push({ kind: "missing", severity: "warning", label: `${KIND_LABEL[kind]!.label} non renseignée — ${v.plate}`, date: null, vehicleId: v.id, href: vlink(v.id) });
         continue;
       }
       const s = complianceStatus(recs, kind, today);
