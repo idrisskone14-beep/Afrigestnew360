@@ -199,6 +199,9 @@ model Company {
   sector                String?
   size                  String?
   logoUrl               String?
+  // couleurs des documents (factures, devis, bulletins…) : #RRGGBB ; vide = couleurs par défaut
+  documentAccentColor   String?
+  documentTextColor     String?
   fiscalYearStartMonth  Int           @default(1)
   status                CompanyStatus @default(ACTIVE)
   suspendedAt           DateTime?

@@ -2,6 +2,17 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Paramètres : personnalisation des documents (2026-12)
+- **Nouvel onglet « Personnalisation »** dans Paramètres, qui remplace « Numérotation » (l'ancienne adresse y redirige).
+- **Couleurs des documents** : couleur principale (bandeaux des tableaux, récapitulatif, intitulés) et couleur du texte, au choix parmi 8 teintes proposées ou en saisie libre (#RRGGBB), avec un **aperçu en direct** d'une facture. Bouton « Couleurs par défaut ».
+  - Une couleur trop claire pour être lue sur le papier blanc est refusée. Le texte posé sur les bandeaux reste toujours lisible.
+  - Les couleurs s'appliquent aux factures, devis, proformas, bons de commande et de livraison, avoirs, reçus, documents d'achat, bulletins de paie et fiches RH (PDF), ainsi qu'à l'aperçu « papier » de l'éditeur.
+- **Numérotation** (factures, matricules des salariés, devis, clients, missions…) : en plus du préfixe, du nombre de chiffres, de l'année et de la remise à zéro annuelle :
+  - **séparateur** au choix : FAC-2026-00001, FAC/2026/00001, FAC.2026.00001 ou FAC202600001 ;
+  - **prochain numéro**, pour reprendre la suite d'une numérotation existante. Il ne peut jamais être inférieur ou égal au dernier numéro émis, pour éviter les doublons.
+- Chaque modification est tracée dans le journal d'audit.
+- Migration `document_customization` (couleurs de l'entreprise, séparateur de numérotation).
+
 ## Transport : carte de transporteur (2026-12)
 - **Nouveau type de document « Carte de transporteur »** dans Assurance et visite d'un véhicule : numéro de la carte (champ « N° de police / de carte / référence »), organisme, début de validité, échéance, coût.
 - Sur le résumé du véhicule : numéro de la carte, statut (valide, bientôt expirée, expirée) et échéance.

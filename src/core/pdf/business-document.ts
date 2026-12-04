@@ -2,6 +2,7 @@ import "server-only";
 import PDFDocument from "pdfkit";
 import { formatMoney } from "@/lib/reference-data";
 import { DOCUMENT_BRAND } from "./legal-footer";
+import { DEFAULT_INK, documentTheme, type DocumentTheme } from "./theme";
 
 type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -49,11 +50,12 @@ export interface BusinessDocument {
   signatureLabel?: string;
   /** Certification fiscale (FNE, Côte d'Ivoire) : QR code de vérification (PNG) et mentions, imprimés sous le récapitulatif. */
   certification?: { title: string; qr: Buffer; lines: string[] };
+  /** Couleurs choisies par l'entreprise (Paramètres › Personnalisation) ; à défaut, les couleurs Global Gest. */
+  theme?: DocumentTheme;
 }
 
-const INK = "#06192B";
+const INK = DEFAULT_INK;
 const MUTED = "#4B6073";
-const ACCENT = "#007A58";
 const LINE = "#DCE6EC";
 
 /** « FACTURE PROFORMA » → « Facture proforma » : le titre s'affiche en minuscules, comme sur les devis de référence. */
@@ -86,7 +88,7 @@ export function pdfFooterHeight(pdf: PdfDoc, text: string, width: number): numbe
  * Imprime le pied de page sur CHAQUE page : filet, mentions légales de l'émetteur, puis « Document généré par Global Gest »
  * (et « Page n / N » dès qu'il y a plusieurs pages). Le document doit avoir été créé avec `bufferPages: true`.
  */
-export function drawPdfFooters(pdf: PdfDoc, o: { text: string; left: number; width: number; brand?: string }) {
+export function drawPdfFooters(pdf: PdfDoc, o: { text: string; left: number; width: number; brand?: string; ink?: string }) {
   const text = o.text.replace(WIDE_SPACES, " ");
   const range = pdf.bufferedPageRange();
   for (let i = 0; i < range.count; i++) {
@@ -97,7 +99,7 @@ export function drawPdfFooters(pdf: PdfDoc, o: { text: string; left: number; wid
     const margin = pdf.page.margins.bottom;
     pdf.page.margins.bottom = 0;
     pdf.moveTo(o.left, top - 6).lineTo(o.left + o.width, top - 6).strokeColor(LINE).lineWidth(0.5).stroke();
-    pdf.fillColor(INK).font("Helvetica").fontSize(7.5).text(text, o.left, top, { width: o.width });
+    pdf.fillColor(o.ink ?? INK).font("Helvetica").fontSize(7.5).text(text, o.left, top, { width: o.width });
     const by = top + h - 9;
     pdf.fillColor(MUTED).font("Helvetica").fontSize(7).text(o.brand ?? DOCUMENT_BRAND, o.left, by, { width: o.width, lineBreak: false });
     if (range.count > 1) pdf.text(`Page ${i + 1} / ${range.count}`, o.left, by, { width: o.width, align: "right", lineBreak: false });
@@ -107,6 +109,7 @@ export function drawPdfFooters(pdf: PdfDoc, o: { text: string; left: number; wid
 
 /** Rend un document commercial A4 (devis, facture, avoir, bon de livraison, reçu) et renvoie le PDF. */
 export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
+  const { accent: ACCENT, ink: INK, onAccent: ON_ACCENT } = doc.theme ?? documentTheme({});
   return new Promise((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: `${doc.title} ${doc.number}`, Author: doc.issuer.name } });
     const chunks: Buffer[] = [];
@@ -174,7 +177,7 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
         ];
     const header = () => {
       pdf.rect(left, y, width, 24).fill(ACCENT);
-      pdf.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(8.5);
+      pdf.fillColor(ON_ACCENT).font("Helvetica-Bold").fontSize(8.5);
       for (const c of cols) pdf.text(c.h, c.x + 6, y + 8, { width: c.w - 12, align: c.a });
       y += 28;
     };
@@ -210,7 +213,7 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
       const vw = [95, 55, 100];
       let vx = left;
       pdf.rect(left, top, vw[0]! + vw[1]! + vw[2]!, 24).fill(ACCENT);
-      pdf.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(8.5);
+      pdf.fillColor(ON_ACCENT).font("Helvetica-Bold").fontSize(8.5);
       ["Base", "Taux", "Montant TVA"].forEach((h, i) => { pdf.text(h, vx + 6, top + 8, { width: vw[i]! - 12, align: i === 0 ? "left" : "right" }); vx += vw[i]!; });
       let vy = top + 28;
       for (const b of breakdown) {
@@ -223,7 +226,7 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
 
       // récapitulatif
       pdf.rect(recapX, top, recapW, 24).fill(ACCENT);
-      pdf.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(8.5).text("Récapitulatif", recapX + 8, top + 8, { width: recapW - 16 });
+      pdf.fillColor(ON_ACCENT).font("Helvetica-Bold").fontSize(8.5).text("Récapitulatif", recapX + 8, top + 8, { width: recapW - 16 });
       let ry = top + 28;
       for (const t of rows) {
         pdf.fillColor(INK).font(t.bold ? "Helvetica-Bold" : "Helvetica").fontSize(t.bold ? 10.5 : 9.5);
@@ -288,7 +291,7 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
     }
 
     // ── Pied de page : mentions légales sur chaque page
-    drawPdfFooters(pdf, { text: doc.issuer.footer, left, width });
+    drawPdfFooters(pdf, { text: doc.issuer.footer, left, width, ink: INK });
     pdf.end();
   });
 }

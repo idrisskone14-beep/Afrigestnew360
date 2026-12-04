@@ -44,12 +44,19 @@ export interface NumberFormat {
   padding: number;
   withYear: boolean;
   resetYearly: boolean;
+  /** Entre préfixe, année et numéro : « - » (par défaut), « / », « . » ou rien. */
+  separator?: string;
 }
 
-/** DEV-2026-00001 (ou CLI-00001 sans année). Pur et testable. */
-export function formatNumber(fmt: Pick<NumberFormat, "prefix" | "padding" | "withYear">, seq: number, year: number): string {
+/** Séparateurs proposés entre préfixe, année et numéro. */
+export const NUMBER_SEPARATORS = [
+  { value: "-", label: "Tiret (FAC-2026-00001)" }, { value: "/", label: "Barre (FAC/2026/00001)" }, { value: ".", label: "Point (FAC.2026.00001)" }, { value: "", label: "Aucun (FAC202600001)" },
+] as const;
+
+/** DEV-2026-00001 (ou CLI-00001 sans année, FAC/2026/00001 avec « / »). Pur et testable. */
+export function formatNumber(fmt: Pick<NumberFormat, "prefix" | "padding" | "withYear" | "separator">, seq: number, year: number): string {
   const parts = [fmt.prefix, ...(fmt.withYear ? [String(year)] : []), String(seq).padStart(fmt.padding, "0")];
-  return parts.join("-");
+  return parts.join(fmt.separator ?? "-");
 }
 
 /**
@@ -59,7 +66,7 @@ export function formatNumber(fmt: Pick<NumberFormat, "prefix" | "padding" | "wit
 export async function nextNumber(tx: Db, companyId: string, key: NumberingKey, date = new Date()): Promise<string> {
   const def = NUMBERING_DEFAULTS[key];
   const cfg = await tx.numberingConfig.findFirst({ where: { key } });
-  const fmt: NumberFormat = cfg ?? { prefix: def.prefix, padding: def.padding, withYear: def.withYear, resetYearly: true };
+  const fmt: NumberFormat = cfg ?? { prefix: def.prefix, padding: def.padding, withYear: def.withYear, resetYearly: true, separator: "-" };
   const year = date.getFullYear();
   const seqYear = fmt.resetYearly ? year : 0;
 

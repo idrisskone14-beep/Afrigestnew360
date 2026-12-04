@@ -13,7 +13,7 @@ export default async function SettingsLayout({ children }: { children: React.Rea
     { href: "/app/parametres/modules", label: "Modules", show: ctx.can("settings.company.read") || ctx.can("settings.billing.read") },
     { href: "/app/parametres/organisation", label: "Organisation", show: ctx.can("org.structure.read") },
     { href: "/app/parametres/taxes", label: "Taxes", show: ctx.can("settings.company.read") },
-    { href: "/app/parametres/numerotation", label: "Numérotation", show: ctx.can("settings.company.read") },
+    { href: "/app/parametres/personnalisation", label: "Personnalisation", show: ctx.can("settings.company.read") },
     { href: "/app/parametres/fne", label: "FNE (DGI)", show: fneFeatureEnabled() && ctx.can("settings.company.read") && ctx.hasModule("sales") },
     { href: "/app/parametres/validations", label: "Validations", show: ctx.can("settings.company.read") },
     { href: "/app/parametres/audit", label: "Journal d'audit", show: ctx.can("audit.log.read") },
