@@ -2,6 +2,12 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Transport : carte de transporteur (2026-12)
+- **Nouveau type de document « Carte de transporteur »** dans Assurance et visite d'un véhicule : numéro de la carte (champ « N° de police / de carte / référence »), organisme, début de validité, échéance, coût.
+- Sur le résumé du véhicule : numéro de la carte, statut (valide, bientôt expirée, expirée) et échéance.
+- **Alertes** de la flotte 30 jours avant l'échéance, puis à expiration. La carte n'est pas exigée : un véhicule sans carte ne génère pas d'alerte et peut partir en mission.
+- Migration `transport_card` (nouvelle valeur du type de document).
+
 ## RH : modification des contrats (2026-12)
 - **Bouton « Modifier »** sur chaque ligne de l'historique des contrats (fiche salarié › Contrats) : type, dates de début et de fin, poste, salaire et notes se corrigent, par exemple un CDI saisi à tort avec une date de fin ou un salaire à 0.
 - Contrôles : pas de chevauchement avec un autre contrat du salarié, fin après le début, date de fin obligatoire pour un CDD.

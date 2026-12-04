@@ -25,7 +25,7 @@ export const MAINTENANCE_TYPES = [
   { value: "PREVENTIVE", label: "Entretien préventif" }, { value: "CORRECTIVE", label: "Entretien correctif" }, { value: "REPAIR", label: "Réparation" }, { value: "TIRES", label: "Pneumatiques" }, { value: "OTHER", label: "Autre" },
 ] as const;
 export const COMPLIANCE_KINDS = [
-  { value: "INSURANCE", label: "Assurance" }, { value: "TECHNICAL_INSPECTION", label: "Visite technique" }, { value: "REGISTRATION", label: "Carte grise" }, { value: "OTHER", label: "Autre document" },
+  { value: "INSURANCE", label: "Assurance" }, { value: "TECHNICAL_INSPECTION", label: "Visite technique" }, { value: "REGISTRATION", label: "Carte grise" }, { value: "TRANSPORT_CARD", label: "Carte de transporteur" }, { value: "OTHER", label: "Autre document" },
 ] as const;
 export const FINE_STATUSES = [
   { value: "TO_PAY", label: "À payer" }, { value: "PAID", label: "Payée" }, { value: "CONTESTED", label: "Contestée" }, { value: "CANCELLED", label: "Annulée" },

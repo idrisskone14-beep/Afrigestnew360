@@ -94,7 +94,7 @@ export function CouplingDialog({ vehicleId, isTrailer, partners, categories }: {
 export function ComplianceDialog({ vehicleId }: { vehicleId: string }) {
   const fields: FieldSpec[] = [
     { name: "kind", label: "Type de document", kind: "select", required: true, options: COMPLIANCE_KINDS.map((t) => ({ value: t.value, label: t.label })) },
-    { name: "reference", label: "N° de police / référence" }, { name: "provider", label: "Assureur / centre" },
+    { name: "reference", label: "N° de police / de carte / référence", hint: "Carte de transporteur : indiquez son numéro." }, { name: "provider", label: "Assureur / centre / organisme" },
     { name: "startDate", label: "Début de validité", kind: "date" }, { name: "expiresAt", label: "Échéance", kind: "date", required: true },
     { name: "cost", label: "Coût", kind: "number" }, { name: "notes", label: "Notes", kind: "textarea" },
   ];

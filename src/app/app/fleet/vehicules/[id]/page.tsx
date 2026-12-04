@@ -117,7 +117,8 @@ async function Resume({ ctx, v, compliance, manage, drivers, partners, categorie
   const showCoupling = isTrailer || v.type === "TRUCK" || couplings.length > 0;
   const other = (c: (typeof couplings)[number]) => (c.tractorId === v.id ? c.trailer : c.tractor);
   const current = assignments.find((a) => !a.endDate);
-  const ins = complianceStatus(compliance, "INSURANCE"), vt = complianceStatus(compliance, "TECHNICAL_INSPECTION");
+  const ins = complianceStatus(compliance, "INSURANCE"), vt = complianceStatus(compliance, "TECHNICAL_INSPECTION"), card = complianceStatus(compliance, "TRANSPORT_CARD");
+  const cardNumber = card.expiresAt ? compliance.find((c) => c.kind === "TRANSPORT_CARD" && c.expiresAt.getTime() === card.expiresAt!.getTime())?.reference : null;
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card><CardHeader><CardTitle className="text-base">Fiche</CardTitle></CardHeader><CardContent className="grid grid-cols-2 gap-3">
@@ -125,6 +126,7 @@ async function Resume({ ctx, v, compliance, manage, drivers, partners, categorie
         <Info label="Acquisition">{v.acquisitionDate ? `${fmtDate(v.acquisitionDate)} · ${formatMoney(d(v.acquisitionCost).toNumber(), ctx.company.currency)}` : "—"}</Info>
         <Info label="Assurance"><Badge variant={STATE[ins.state]!.variant}>{STATE[ins.state]!.text}</Badge> {ins.expiresAt && <span className="text-xs font-normal text-muted-foreground">{fmtDate(ins.expiresAt)}</span>}</Info>
         <Info label="Visite technique"><Badge variant={STATE[vt.state]!.variant}>{STATE[vt.state]!.text}</Badge> {vt.expiresAt && <span className="text-xs font-normal text-muted-foreground">{fmtDate(vt.expiresAt)}</span>}</Info>
+        {card.state !== "MISSING" && <Info label="Carte de transporteur">{cardNumber && <span className="mr-1">N° {cardNumber}</span>}<Badge variant={STATE[card.state]!.variant}>{STATE[card.state]!.text}</Badge> {card.expiresAt && <span className="text-xs font-normal text-muted-foreground">{fmtDate(card.expiresAt)}</span>}</Info>}
         {v.notes && <div className="col-span-2"><Info label="Notes">{v.notes}</Info></div>}
       </CardContent></Card>
       <Card><CardHeader className="flex flex-row items-center justify-between"><CardTitle className="text-base">Chauffeur et affectations</CardTitle>{manage && v.status === "ACTIVE" && <AssignDialog vehicleId={v.id} drivers={drivers} />}</CardHeader><CardContent>

@@ -343,7 +343,7 @@ export async function addCompliance(ctx: Ctx, input: z.output<typeof complianceS
   const start = parseDate(input.startDate), end = parseDate(input.expiresAt)!;
   if (start && end < start) throw businessRule("L'échéance précède le début de validité.");
   const c = await ctx.db.vehicleCompliance.create({ data: { companyId: ctx.company.id, vehicleId: v.id, kind: input.kind as never, reference: blank(input.reference), provider: blank(input.provider), startDate: start, expiresAt: end, cost: input.cost.toString(), notes: blank(input.notes), createdById: ctx.user.id } });
-  await audit(ctx, { action: "fleet.compliance.create", resource: "VehicleCompliance", resourceId: c.id, summary: `${ctx.user.name} a enregistré ${input.kind === "INSURANCE" ? "l'assurance" : input.kind === "TECHNICAL_INSPECTION" ? "la visite technique" : "un document réglementaire"} du véhicule ${v.plate} (échéance ${end.toISOString().slice(0, 10)}).` });
+  await audit(ctx, { action: "fleet.compliance.create", resource: "VehicleCompliance", resourceId: c.id, summary: `${ctx.user.name} a enregistré ${input.kind === "INSURANCE" ? "l'assurance" : input.kind === "TECHNICAL_INSPECTION" ? "la visite technique" : input.kind === "TRANSPORT_CARD" ? `la carte de transporteur${blank(input.reference) ? ` n° ${blank(input.reference)}` : ""}` : "un document réglementaire"} du véhicule ${v.plate} (échéance ${end.toISOString().slice(0, 10)}).` });
   return c;
 }
 
