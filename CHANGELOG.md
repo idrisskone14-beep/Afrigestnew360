@@ -2,6 +2,11 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## RH : modification des contrats (2026-12)
+- **Bouton « Modifier »** sur chaque ligne de l'historique des contrats (fiche salarié › Contrats) : type, dates de début et de fin, poste, salaire et notes se corrigent, par exemple un CDI saisi à tort avec une date de fin ou un salaire à 0.
+- Contrôles : pas de chevauchement avec un autre contrat du salarié, fin après le début, date de fin obligatoire pour un CDD.
+- Si le contrat corrigé est le plus récent, le **salaire de base et le poste** du salarié suivent (prochaines paies ; les bulletins déjà établis ne changent pas). Chaque correction est tracée dans le journal d'audit (avant → après).
+
 ## Transport : attelage tracteur + remorque (porte-char, plateau) (2026-12)
 - **Nouvel encadré « Attelage »** sur la fiche d'un camion ou d'une remorque (Transport › Véhicules) : un porte-char ou un plateau, c'est **deux véhicules de plaques différentes**, un tracteur et une remorque, qu'on **attelle** à partir d'une date. Bouton « Atteler » (choix de la remorque depuis le tracteur, ou du tracteur depuis la remorque) et « Dételer » ; historique daté des attelages.
 - La **typologie de l'ensemble** (Porte-char, Camion plateau…) se choisit à l'attelage ; par défaut c'est celle de la remorque.
