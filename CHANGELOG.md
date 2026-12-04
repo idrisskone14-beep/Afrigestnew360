@@ -2,6 +2,12 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Transport : typologie des véhicules (2026-12)
+- **Nouveau champ « Typologie »** sur la fiche véhicule, en plus du type général (Camion, Fourgon…) : *Camion benne*, *Camion 6×4*, *Tracteur routier*, *Camion citerne*… Facultatif.
+- **Liste propre à l'entreprise**, gérée par le bouton **« Typologies »** de Transport › Véhicules : ajout, renommage, désactivation (une typologie désactivée n'est plus proposée mais reste affichée sur les véhicules qui la portent), nombre de véhicules par typologie. Le bouton « Ajouter les typologies courantes » pré-remplit la liste (benne, 4×2, 6×4, 8×4, tracteur, semi-remorque, citerne, plateau, porte-char, toupie, grue). Doublons refusés (majuscules et accents ignorés).
+- La typologie apparaît dans la liste des véhicules (sous le type, avec un **filtre « Typologie »**), en tête de la fiche véhicule et dans l'**export Excel** des véhicules.
+- Migration `vehicle_category` (nouvelle table cloisonnée par entreprise, colonne facultative sur les véhicules).
+
 ## RH : congés comptés en jours calendaires (2026-12)
 - **Nouveau réglage « Décompte des congés »** (RH › Congés › Types de congé), pour toute l'entreprise : **jours calendaires** (tous les jours de la période, week-ends et fériés compris) ou **jours travaillés** (week-ends et fériés exclus, comportement par défaut inchangé).
 - Il s'applique aux nouvelles demandes de congé (et à leur aperçu), à l'import des congés passés et au rapport RH mensuel ; les soldes suivent. Les congés déjà enregistrés gardent leur nombre de jours. Permissions, absences, arrêts maladie et **paie** ne changent pas (une absence non payée reste retenue sur les jours travaillés).

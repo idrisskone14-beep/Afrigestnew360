@@ -91,6 +91,7 @@ export const TENANT_KEY: Readonly<Record<string, "companyId" | "id">> = {
   ApprovalRule: "companyId",
   ImportJob: "companyId",
   Vehicle: "companyId",
+  VehicleCategory: "companyId",
   Driver: "companyId",
   VehicleAssignment: "companyId",
   Trip: "companyId",

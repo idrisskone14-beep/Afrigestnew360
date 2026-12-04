@@ -6,7 +6,7 @@ import { businessRule, conflict, notFound } from "@/core/errors";
 import type { TenantContext } from "@/core/tenant/context";
 import { assertOrgRefs } from "@/modules/org/service";
 import type { z } from "zod";
-import type { assignmentSchema, complianceSchema, driverSchema, updateDriverSchema, updateVehicleSchema, vehicleSchema } from "./schemas";
+import { DEFAULT_VEHICLE_CATEGORIES, type assignmentSchema, type complianceSchema, type driverSchema, type updateDriverSchema, type updateVehicleCategorySchema, type updateVehicleSchema, type vehicleCategorySchema, type vehicleSchema } from "./schemas";
 
 type Ctx = TenantContext;
 const blank = (v?: string | null) => (v && v.trim() ? v.trim() : null);
@@ -65,28 +65,77 @@ export async function applyOdometer(tx: Db, vehicleId: string, km: number, at: D
 
 // ═══ Véhicules ════════════════════════════════════════════════
 
-export async function listVehicles(ctx: Ctx, p: { q?: string; status?: string; type?: string; skip: number; take: number }) {
+// ═══ Typologies de véhicules ═════════════════════════════════
+
+export async function listVehicleCategories(ctx: Pick<Ctx, "db">, opts: { includeInactive?: boolean } = {}) {
+  return ctx.db.vehicleCategory.findMany({ where: opts.includeInactive ? {} : { isActive: true }, orderBy: { name: "asc" }, include: { _count: { select: { vehicles: { where: { deletedAt: null } } } } } });
+}
+
+const sameName = (a: string, b: string) => a.localeCompare(b, "fr", { sensitivity: "base" }) === 0;
+
+export async function createVehicleCategory(ctx: Ctx, input: z.output<typeof vehicleCategorySchema>) {
+  const all = await ctx.db.vehicleCategory.findMany({ select: { name: true } });
+  if (all.some((c) => sameName(c.name, input.name))) throw conflict(`La typologie « ${input.name} » existe déjà.`);
+  const c = await ctx.db.vehicleCategory.create({ data: { companyId: ctx.company.id, name: input.name } });
+  await audit(ctx, { action: "fleet.vehicle_category.create", resource: "VehicleCategory", resourceId: c.id, summary: `${ctx.user.name} a créé la typologie de véhicule « ${c.name} ».` });
+  return c;
+}
+
+/** Renomme ou (dés)active une typologie : désactivée, elle n'est plus proposée mais reste affichée sur les véhicules qui la portent. */
+export async function updateVehicleCategory(ctx: Ctx, input: z.output<typeof updateVehicleCategorySchema>) {
+  const before = await ctx.db.vehicleCategory.findFirst({ where: { id: input.id } });
+  if (!before) throw notFound("Typologie");
+  const all = await ctx.db.vehicleCategory.findMany({ where: { id: { not: input.id } }, select: { name: true } });
+  if (all.some((c) => sameName(c.name, input.name))) throw conflict(`La typologie « ${input.name} » existe déjà.`);
+  const c = await ctx.db.vehicleCategory.update({ where: { id: input.id }, data: { name: input.name, isActive: input.isActive } });
+  await audit(ctx, { action: "fleet.vehicle_category.update", resource: "VehicleCategory", resourceId: c.id, summary: `${ctx.user.name} a modifié la typologie « ${before.name} »${before.name !== c.name ? ` (désormais « ${c.name} »)` : ""}${before.isActive !== c.isActive ? (c.isActive ? ", réactivée" : ", désactivée") : ""}.` });
+  return c;
+}
+
+/** Ajoute les typologies courantes qui manquent (Camion benne, Camion 6×4, Tracteur routier…). */
+export async function addDefaultVehicleCategories(ctx: Ctx) {
+  const all = await ctx.db.vehicleCategory.findMany({ select: { name: true } });
+  const missing = DEFAULT_VEHICLE_CATEGORIES.filter((n) => !all.some((c) => sameName(c.name, n)));
+  if (missing.length) await ctx.db.vehicleCategory.createMany({ data: missing.map((name) => ({ companyId: ctx.company.id, name })), skipDuplicates: true });
+  if (missing.length) await audit(ctx, { action: "fleet.vehicle_category.defaults", resource: "VehicleCategory", resourceId: ctx.company.id, summary: `${ctx.user.name} a ajouté ${missing.length} typologie${missing.length > 1 ? "s" : ""} de véhicule courante${missing.length > 1 ? "s" : ""}.` });
+  return missing.length;
+}
+
+/** Typologie choisie pour un véhicule : de l'entreprise, et active (sauf si le véhicule la porte déjà). */
+async function categoryFor(ctx: Ctx, categoryId: string | undefined, current?: string | null): Promise<string | null> {
+  if (!categoryId) return null;
+  const c = await ctx.db.vehicleCategory.findFirst({ where: { id: categoryId }, select: { id: true, isActive: true } });
+  if (!c) throw notFound("Typologie");
+  if (!c.isActive && c.id !== current) throw businessRule("Cette typologie est désactivée : réactivez-la ou choisissez-en une autre.");
+  return c.id;
+}
+
+export async function listVehicles(ctx: Ctx, p: { q?: string; status?: string; type?: string; categoryId?: string; skip: number; take: number }) {
   const where = {
     deletedAt: null,
     ...(p.status ? { status: p.status as never } : {}),
     ...(p.type ? { type: p.type as never } : {}),
+    ...(p.categoryId ? { categoryId: p.categoryId } : {}),
     ...(p.q ? { OR: [{ plate: { contains: p.q.replace(/\s+/g, "-").toUpperCase() } }, { name: { contains: p.q, mode: "insensitive" as const } }, { brand: { contains: p.q, mode: "insensitive" as const } }, { model: { contains: p.q, mode: "insensitive" as const } }] } : {}),
   };
-  const [total, rows] = await Promise.all([ctx.db.vehicle.count({ where }), ctx.db.vehicle.findMany({ where, orderBy: [{ status: "asc" }, { plate: "asc" }], skip: p.skip, take: p.take })]);
+  const [total, rows] = await Promise.all([ctx.db.vehicle.count({ where }), ctx.db.vehicle.findMany({ where, orderBy: [{ status: "asc" }, { plate: "asc" }], skip: p.skip, take: p.take, include: { category: { select: { id: true, name: true } } } })]);
   return { total, rows };
 }
 
 export async function getVehicle(ctx: Ctx, id: string) {
-  return assertVehicle(ctx.db, id);
+  const v = await ctx.db.vehicle.findFirst({ where: { id, deletedAt: null }, include: { category: { select: { id: true, name: true, isActive: true } } } });
+  if (!v) throw notFound("Véhicule");
+  return v;
 }
 
 export async function createVehicle(ctx: Ctx, input: z.output<typeof vehicleSchema>) {
   const plate = normalizePlate(input.plate);
   await assertOrgRefs(ctx.db, { branchId: input.branchId, costCenterId: input.costCenterId });
   if (await ctx.db.vehicle.findFirst({ where: { plate }, select: { id: true } })) throw conflict(`L'immatriculation ${plate} existe déjà.`);
+  const categoryId = await categoryFor(ctx, input.categoryId || undefined);
   const v = await ctx.db.vehicle.create({
     data: {
-      companyId: ctx.company.id, plate, name: blank(input.name), type: input.type as never, brand: blank(input.brand), model: blank(input.model), year: input.year === "" || input.year === undefined ? null : input.year, vin: blank(input.vin),
+      companyId: ctx.company.id, plate, name: blank(input.name), type: input.type as never, categoryId, brand: blank(input.brand), model: blank(input.model), year: input.year === "" || input.year === undefined ? null : input.year, vin: blank(input.vin),
       fuelType: input.fuelType as never, odometer: input.odometer, acquisitionDate: parseDate(input.acquisitionDate), acquisitionCost: input.acquisitionCost.toString(), branchId: input.branchId || null, costCenterId: input.costCenterId || null, notes: blank(input.notes), createdById: ctx.user.id,
     },
   });
@@ -100,10 +149,11 @@ export async function updateVehicle(ctx: Ctx, input: z.output<typeof updateVehic
   await assertOrgRefs(ctx.db, { branchId: input.branchId, costCenterId: input.costCenterId });
   if (plate !== before.plate && (await ctx.db.vehicle.findFirst({ where: { plate, id: { not: input.id } }, select: { id: true } }))) throw conflict(`L'immatriculation ${plate} existe déjà.`);
   if (before.status === "SOLD" && input.status !== "SOLD") throw businessRule("Un véhicule vendu ne revient pas en service : créez une nouvelle fiche.");
+  const categoryId = await categoryFor(ctx, input.categoryId || undefined, before.categoryId);
   const v = await ctx.db.vehicle.update({
     where: { id: input.id },
     data: {
-      plate, name: blank(input.name), type: input.type as never, brand: blank(input.brand), model: blank(input.model), year: input.year === "" || input.year === undefined ? null : input.year, vin: blank(input.vin), fuelType: input.fuelType as never,
+      plate, name: blank(input.name), type: input.type as never, categoryId, brand: blank(input.brand), model: blank(input.model), year: input.year === "" || input.year === undefined ? null : input.year, vin: blank(input.vin), fuelType: input.fuelType as never,
       odometer: input.odometer, status: input.status as never, acquisitionDate: parseDate(input.acquisitionDate), acquisitionCost: input.acquisitionCost.toString(), branchId: input.branchId || null, costCenterId: input.costCenterId || null, notes: blank(input.notes),
     },
   });
