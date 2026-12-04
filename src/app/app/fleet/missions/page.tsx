@@ -39,7 +39,7 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
         { name: "statut", label: "Statut", options: TRIP_STATUSES.map((s) => ({ value: s.value, label: s.label })) },
         { name: "vehicule", label: "Véhicule", options: opt.allVehicles.map((v) => ({ value: v.id, label: v.name })) },
       ]}>
-        {manage && <TripDialog vehicles={opt.vehicles} drivers={opt.drivers} customers={opt.customers} projects={opt.projects} />}
+        {manage && <TripDialog vehicles={opt.tripVehicles} drivers={opt.drivers} customers={opt.customers} projects={opt.projects} />}
       </ListToolbar>
       <SelectionBar />
       {rows.length === 0 ? <EmptyState icon={<Route className="size-8" />} title="Aucune mission" description={manage ? "Planifiez une mission : le véhicule, le chauffeur, le permis et les assurances sont contrôlés." : undefined} /> : (
@@ -51,13 +51,13 @@ export default async function TripsPage({ searchParams }: { searchParams: Promis
                 <TableRow key={t.id}><TableCell><RowBox id={t.id} /></TableCell>
                   <TableCell className="text-sm font-medium">{t.number}<div className="text-xs font-normal text-muted-foreground">{fmtDateTime(t.plannedStart)}</div></TableCell>
                   <TableCell className="text-sm">{t.origin} → {t.destination}{t.cargo && <div className="text-xs text-muted-foreground">{t.cargo}</div>}</TableCell>
-                  <TableCell className="hidden text-sm sm:table-cell">{t.vehicle.plate}<div className="text-xs text-muted-foreground">{t.driver.fullName}</div></TableCell>
+                  <TableCell className="hidden text-sm sm:table-cell">{t.vehicle.plate}{t.trailer && <> + {t.trailer.plate}</>}<div className="text-xs text-muted-foreground">{t.driver.fullName}</div></TableCell>
                   <TableCell className="hidden text-right text-sm tabular md:table-cell">{t.distanceKm?.toLocaleString("fr-FR") ?? "—"}</TableCell>
                   <TableCell className="hidden text-right text-sm tabular md:table-cell">{d(t.revenue).gt(0) ? formatMoney(d(t.revenue).toNumber(), ctx.company.currency) : "—"}</TableCell>
                   <TableCell><Status value={t.status} /></TableCell>
                   {manage && (
                     <TableCell className="text-right">
-                      {t.status === "PLANNED" && <><StartTripDialog id={t.id} odometer={t.vehicle.odometer} /><TripDialog trip={{ ...t, revenue: d(t.revenue).toNumber() }} vehicles={opt.vehicles} drivers={opt.drivers} customers={opt.customers} projects={opt.projects} /></>}
+                      {t.status === "PLANNED" && <><StartTripDialog id={t.id} odometer={t.vehicle.odometer} /><TripDialog trip={{ ...t, revenue: d(t.revenue).toNumber() }} vehicles={opt.tripVehicles} drivers={opt.drivers} customers={opt.customers} projects={opt.projects} /></>}
                       {t.status === "IN_PROGRESS" && t.startKm !== null && <FinishTripDialog id={t.id} startKm={t.startKm} revenue={d(t.revenue).toNumber()} />}
                       {(t.status === "PLANNED" || t.status === "IN_PROGRESS") && <ActionButton action={cancelTripAction} input={{ id: t.id }} variant="ghost" size="sm" label="Annuler" success="Mission annulée" confirm={{ title: `Annuler la mission ${t.number} ?`, confirmLabel: "Annuler la mission" }} />}
                     </TableCell>

@@ -75,6 +75,8 @@ export const driverSchema = z.object({
 export const updateDriverSchema = driverSchema.extend({ id: uuid, status: E([{ value: "ACTIVE" }, { value: "SUSPENDED" }, { value: "LEFT" }]).default("ACTIVE") });
 
 export const assignmentSchema = z.object({ vehicleId: uuid, driverId: uuid, startDate: dateStr, note: text(200) });
+/** Attelage d'une remorque (porte-char, plateau…) à un tracteur ; la typologie de l'ensemble est facultative (par défaut celle de la remorque). */
+export const couplingSchema = z.object({ tractorId: uuid, trailerId: uuid, startDate: dateStr, categoryId: emptyOr(uuid).optional(), note: text(200) });
 
 export const tripSchema = z.object({
   vehicleId: uuid,

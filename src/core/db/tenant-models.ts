@@ -92,6 +92,7 @@ export const TENANT_KEY: Readonly<Record<string, "companyId" | "id">> = {
   ImportJob: "companyId",
   Vehicle: "companyId",
   VehicleCategory: "companyId",
+  VehicleCoupling: "companyId",
   Driver: "companyId",
   VehicleAssignment: "companyId",
   Trip: "companyId",

@@ -348,6 +348,7 @@ model Company {
   importJobs            ImportJob[]
   vehicles              Vehicle[]
   vehicleCategories     VehicleCategory[]
+  vehicleCouplings      VehicleCoupling[]
   drivers               Driver[]
   vehicleAssignments    VehicleAssignment[]
   trips                 Trip[]
