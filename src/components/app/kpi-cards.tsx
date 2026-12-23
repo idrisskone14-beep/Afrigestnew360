@@ -20,12 +20,12 @@ export function KpiCards({ items }: { items: Kpi[] }) {
       {items.map((k) => (
         <div key={k.label} className={cn("rounded-lg border border-l-4 bg-card px-4 py-3", TONE[k.tone ?? "blue"])}>
           <div className="flex items-baseline justify-between gap-2 text-sm text-muted-foreground">
-            <span className="truncate">{k.label}</span>
+            <span className="line-clamp-2 sm:truncate">{k.label}</span>
             {k.count !== undefined && <span className="font-semibold text-foreground tabular">{k.count}</span>}
           </div>
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-base font-semibold tabular sm:text-xl">
             {k.amount}
-            {k.tag && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">{k.tag}</span>}
+            {k.tag && <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{k.tag}</span>}
           </p>
         </div>
       ))}

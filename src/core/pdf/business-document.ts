@@ -1,5 +1,6 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { unitFor } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 import { DOCUMENT_BRAND } from "./legal-footer";
 import { DEFAULT_INK, documentTheme, type DocumentTheme } from "./theme";
@@ -197,8 +198,8 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
       pdf.fillColor(INK).font("Helvetica").fontSize(9);
       const net = l.net ?? l.quantity * l.unitPrice * (1 - l.discountPct / 100);
       const cells: Record<string, string> = {
-        description: desc, qty: `${pdfNumber(l.quantity)} ${l.unit}`.trim(), price: pdfMoney(l.unitPrice, doc.currency),
-        tax: `${pdfNumber(l.taxRate)}%`, total: pdfMoney(net, doc.currency),
+        description: desc, qty: `${pdfNumber(l.quantity)} ${unitFor(l.quantity, l.unit)}`.trim(), price: pdfMoney(l.unitPrice, doc.currency),
+        tax: `${pdfNumber(l.taxRate)} %`, total: pdfMoney(net, doc.currency),
       };
       for (const c of cols) pdf.text(cells[c.k]!, c.x + 6, y + 3, { width: c.w - 12, align: c.a });
       y += h;
@@ -210,23 +211,29 @@ export function renderBusinessDocument(doc: BusinessDocument): Promise<Buffer> {
       y += 18;
       const recapW = 240;
       const recapX = right - recapW;
-      const breakdown = taxBreakdown(doc.lines);
-      const rows = doc.totals.map((t) => (t.label === "TVA" ? { ...t, label: "Total TVA" } : t));
+      const rates = taxBreakdown(doc.lines);
+      // un seul taux : le détail répéterait le récapitulatif ; le taux passe dans le libellé « TVA (18 %) »
+      const single = rates.length === 1 ? rates[0] : undefined;
+      const breakdown = single ? [] : rates;
+      const rows = doc.totals.map((t) => (t.label === "TVA" || t.label === "Total TVA" ? { ...t, label: single ? `TVA (${pdfNumber(single.rate)} %)` : "Total TVA" } : t));
       const need = Math.max(28 + breakdown.length * 22, 28 + rows.length * 24) + 10;
       if (y + need > bottomLimit()) { pdf.addPage(); y = 40; }
       const top = y;
 
-      // détail par taux
+      // détail par taux (plusieurs taux seulement)
       const vw = [95, 55, 100];
       let vx = left;
-      pdf.rect(left, top, vw[0]! + vw[1]! + vw[2]!, 24).fill(ACCENT);
-      pdf.fillColor(ON_ACCENT).font("Helvetica-Bold").fontSize(8.5);
-      ["Base", "Taux", "Montant TVA"].forEach((h, i) => { pdf.text(h, vx + 6, top + 8, { width: vw[i]! - 12, align: i === 0 ? "left" : "right" }); vx += vw[i]!; });
-      let vy = top + 28;
+      let vy = top;
+      if (breakdown.length > 0) {
+        pdf.rect(left, top, vw[0]! + vw[1]! + vw[2]!, 24).fill(ACCENT);
+        pdf.fillColor(ON_ACCENT).font("Helvetica-Bold").fontSize(8.5);
+        ["Base", "Taux", "Montant TVA"].forEach((h, i) => { pdf.text(h, vx + 6, top + 8, { width: vw[i]! - 12, align: i === 0 ? "left" : "right" }); vx += vw[i]!; });
+        vy = top + 28;
+      }
       for (const b of breakdown) {
         vx = left;
         pdf.fillColor(INK).font("Helvetica").fontSize(9);
-        [pdfMoney(b.base, doc.currency), `${pdfNumber(b.rate)}%`, pdfMoney(b.tax, doc.currency)].forEach((v, i) => { pdf.text(v, vx + 6, vy + 2, { width: vw[i]! - 12, align: i === 0 ? "left" : "right" }); vx += vw[i]!; });
+        [pdfMoney(b.base, doc.currency), `${pdfNumber(b.rate)} %`, pdfMoney(b.tax, doc.currency)].forEach((v, i) => { pdf.text(v, vx + 6, vy + 2, { width: vw[i]! - 12, align: i === 0 ? "left" : "right" }); vx += vw[i]!; });
         vy += 22;
         pdf.moveTo(left, vy - 4).lineTo(left + vw[0]! + vw[1]! + vw[2]!, vy - 4).strokeColor(LINE).lineWidth(0.5).stroke();
       }

@@ -2,7 +2,23 @@ import { displayCell, type ExportTable } from "@/core/export/table";
 import { cn } from "@/lib/utils";
 
 /** Tableau de rapport (mêmes valeurs et mêmes formats que les exports) ; défilement horizontal sur mobile, impression propre. */
-export function ReportTable({ table }: { table: ExportTable }) {
+export function ReportTable({ table, rowAction, totalsLabel = "Total", group }: {
+  table: ExportTable;
+  /** Contenu d'une première colonne d'actions (hors exports), ligne par ligne : toujours visible, même si le tableau défile. */
+  rowAction?: (row: ExportTable["rows"][number]) => React.ReactNode;
+  /**
+   * Regroupement à l'écran des lignes consécutives d'un même document (ex. lignes d'une facture) : les colonnes communes
+   * ne sont écrites qu'une fois et un filet sépare les documents. Les exports gardent toutes les valeurs, ligne par ligne.
+   */
+  group?: { key: string; columns: string[] };
+  /** Libellé de la ligne de total (« Total général » quand le tableau est découpé en pages). */
+  totalsLabel?: string;
+}) {
+  const span = table.columns.length + (rowAction ? 1 : 0);
+  const shared = new Set(group?.columns ?? []);
+  const sameGroup = (i: number) => Boolean(group) && i > 0 && table.rows[i]![group!.key] === table.rows[i - 1]![group!.key];
+  // les textes longs (désignation, client) gardent une largeur lisible au lieu de se couper mot par mot
+  const wide = (c: ExportTable["columns"][number]) => !c.type && !c.nowrap && (c.width ?? 0) >= 18 ? ((c.width ?? 0) >= 30 ? "min-w-[16rem]" : "min-w-[11rem]") : undefined;
   const right = (t?: string) => t === "money" || t === "number" || t === "percent";
   // montants, quantités et dates restent sur une ligne (le tableau défile horizontalement s'il est large)
   const nowrap = (t?: string) => right(t) || t === "date";
@@ -11,20 +27,25 @@ export function ReportTable({ table }: { table: ExportTable }) {
       <table className="w-full text-sm">
         <caption className="sr-only">{table.title}</caption>
         <thead className="bg-muted/50 text-xs text-muted-foreground">
-          <tr>{table.columns.map((c) => <th key={c.key} scope="col" className={cn("whitespace-nowrap px-3 py-2 font-medium", right(c.type) ? "text-right" : "text-left")}>{c.label}</th>)}</tr>
+          <tr>
+            {rowAction && <th scope="col" className="w-16 px-2 py-2 print:hidden"><span className="sr-only">Actions</span></th>}
+            {table.columns.map((c) => <th key={c.key} scope="col" className={cn("whitespace-nowrap px-3 py-2 font-medium", right(c.type) ? "text-right" : "text-left")}>{c.label}</th>)}
+          </tr>
         </thead>
         <tbody>
-          {table.rows.length === 0 && <tr><td colSpan={table.columns.length} className="px-3 py-8 text-center text-muted-foreground">Aucune donnée pour ces filtres.</td></tr>}
+          {table.rows.length === 0 && <tr><td colSpan={span} className="px-3 py-8 text-center text-muted-foreground">Aucune donnée pour ces filtres.</td></tr>}
           {table.rows.map((r, i) => (
-            <tr key={i} className="border-t">
-              {table.columns.map((c) => <td key={c.key} className={cn("px-3 py-1.5", right(c.type) ? "tabular text-right" : "text-left", (nowrap(c.type) || c.nowrap) && "whitespace-nowrap", c.key === table.columns[0]!.key && "whitespace-pre font-medium")}>{displayCell(r[c.key], c, table.currency)}</td>)}
+            <tr key={i} className={cn(sameGroup(i) ? "border-t border-dashed border-border/60" : "border-t")}>
+              {rowAction && <td className="px-2 py-0.5 align-top print:hidden">{rowAction(r)}</td>}
+              {table.columns.map((c) => <td key={c.key} className={cn("px-3 py-1.5 align-top", right(c.type) ? "tabular text-right" : "text-left", (nowrap(c.type) || c.nowrap) && "whitespace-nowrap", wide(c), c.key === table.columns[0]!.key && "whitespace-pre font-medium")}>{sameGroup(i) && shared.has(c.key) ? "" : displayCell(r[c.key], c, table.currency)}</td>)}
             </tr>
           ))}
         </tbody>
         {table.totals && (
           <tfoot>
             <tr className="border-t-2 bg-muted/30 font-semibold">
-              {table.columns.map((c, i) => <td key={c.key} className={cn("px-3 py-2", right(c.type) ? "tabular text-right" : "text-left", nowrap(c.type) && "whitespace-nowrap")}>{i === 0 && table.totals![c.key] === undefined ? "Total" : displayCell(table.totals![c.key], c, table.currency)}</td>)}
+              {rowAction && <td className="print:hidden" />}
+              {table.columns.map((c, i) => <td key={c.key} className={cn("px-3 py-2", right(c.type) ? "tabular text-right" : "text-left", nowrap(c.type) && "whitespace-nowrap")}>{i === 0 && table.totals![c.key] === undefined ? totalsLabel : displayCell(table.totals![c.key], c, table.currency)}</td>)}
             </tr>
           </tfoot>
         )}

@@ -284,6 +284,33 @@
 /* Barre de défilement discrète */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted-foreground) 35%, transparent) transparent; }
 
+/* Les cellules de tableau passent à la ligne quand la place manque, sauf celles d'actions (boutons) qui restent sur une ligne. */
+@media (min-width: 640px) {
+  [data-slot="table-cell"]:has([data-slot="button"]) { white-space: nowrap; }
+}
+
+/* Listes sur téléphone : une carte par ligne, chaque valeur précédée du titre de sa colonne (voir TableStack).
+   Les colonnes masquées jusqu'aux écrans moyens réapparaissent dans la carte ; celles des grands écrans restent masquées. */
+@media (max-width: 639px) {
+  [data-slot="card"]:has(> [data-slot="table-container"] > table[data-stack]) { border: 0; background: transparent; box-shadow: none; overflow: visible; }
+  [data-slot="table-container"]:has(> table[data-stack]) { overflow: visible; }
+  table[data-stack], table[data-stack] > tbody { display: block; }
+  table[data-stack] > thead { display: none; }
+  table[data-stack] > tbody > tr { position: relative; display: block; margin-bottom: 0.5rem; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: 0.75rem; background: var(--card); box-shadow: var(--shadow-soft, none); }
+  table[data-stack] > tbody > tr:last-child { border-bottom-width: 1px; }
+  table[data-stack] > tbody > tr > td { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  table[data-stack] > tbody > tr > td.hidden:not(.sm\:table-cell):not(.md\:table-cell) { display: none; }
+  table[data-stack] > tbody > tr > td::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); }
+  table[data-stack] > tbody > tr > td[data-label=""]::before { content: none; }
+  table[data-stack] > tbody > tr > td[data-label=""] { justify-content: flex-end; }
+  table[data-stack] > tbody > tr > td[data-stack-title] { display: block; padding-right: 2.25rem; text-align: left; font-size: 0.9375rem; font-weight: 600; }
+  table[data-stack] > tbody > tr > td[data-stack-title]::before { content: none; }
+  table[data-stack] > tbody > tr > td[data-stack-box] { position: absolute; top: 0.5rem; right: 0.625rem; padding: 0.25rem; }
+  table[data-stack] > tbody > tr > td[data-stack-box]::before { content: none; }
+  table[data-stack] > tbody > tr > td[colspan] { justify-content: center; text-align: center; }
+  table[data-stack] > tbody > tr > td[colspan]::before { content: none; }
+}
+
 /* Respect des préférences « réduire les animations » */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

@@ -126,7 +126,7 @@ export function ListToolbar({ placeholder = "Rechercher…", filters = [], hideS
         ? <DateChip key={f.name} f={f} from={sp.get(`${f.name}_du`) ?? ""} to={sp.get(`${f.name}_au`) ?? ""} push={push} />
         : <ValueChip key={f.name} f={f} value={sp.get(f.name)} push={push} />)}
       {anyFilter && <Button type="button" variant="ghost" size="sm" onClick={reset}><X className="size-4" /> Réinitialiser</Button>}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
         <ExportButton />
         {children}
       </div>

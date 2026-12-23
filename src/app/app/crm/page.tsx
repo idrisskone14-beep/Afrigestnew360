@@ -30,7 +30,7 @@ export default async function CrmOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi icon={<Users className="size-4" />} label="Clients actifs" value={String(customers)} href="/app/crm/clients" />
         <Kpi icon={<UserPlus className="size-4" />} label="Prospects à traiter" value={String(newLeads)} href="/app/crm/prospects" />
         {canOpps && <Kpi icon={<Target className="size-4" />} label="Pipeline ouvert" value={formatMoney(pipelineValue, cur)} hint={`${open.length} opportunité${open.length > 1 ? "s" : ""} · pondéré ${formatMoney(Math.round(weighted), cur)}`} href="/app/crm/opportunites" />}
@@ -76,11 +76,11 @@ export default async function CrmOverview() {
 function Kpi({ icon, label, value, hint, href }: { icon: React.ReactNode; label: string; value: string; hint?: string; href: string }) {
   return (
     <Link href={href}>
-      <Card className="transition-colors hover:border-brand/50">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand/50">
         <CardContent className="space-y-1 p-5">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
           <div className="truncate text-2xl font-semibold tracking-tight tabular">{value}</div>
-          {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </CardContent>
       </Card>
     </Link>

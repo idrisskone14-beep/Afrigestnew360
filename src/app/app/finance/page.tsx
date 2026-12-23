@@ -26,7 +26,7 @@ export default async function FinanceOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         {canAccounts && <Kpi icon={<Landmark className="size-4" />} label="Trésorerie totale" value={formatMoney(total, cur)} hint={`${accounts.length} compte${accounts.length > 1 ? "s" : ""}`} href="/app/finance/comptes" />}
         {thisMonth && <Kpi icon={<ArrowDownLeft className="size-4" />} label="Encaissé ce mois" value={formatMoney(thisMonth.inflow, cur)} href="/app/finance/mouvements" />}
         {thisMonth && <Kpi icon={<ArrowUpRight className="size-4" />} label="Décaissé ce mois" value={formatMoney(thisMonth.outflow, cur)} href="/app/finance/mouvements" />}
@@ -61,11 +61,11 @@ export default async function FinanceOverview() {
 function Kpi({ icon, label, value, hint, href, tone }: { icon: React.ReactNode; label: string; value: string; hint?: string; href: string; tone?: "danger" }) {
   return (
     <Link href={href}>
-      <Card className="transition-colors hover:border-brand/50">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand/50">
         <CardContent className="space-y-1 p-5">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
           <div className={`truncate text-xl font-semibold tracking-tight tabular 2xl:text-2xl ${tone === "danger" ? "text-destructive" : ""}`}>{value}</div>
-          {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </CardContent>
       </Card>
     </Link>

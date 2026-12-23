@@ -40,7 +40,7 @@ export function ModuleHeader() {
     return (
       <header className="mb-5 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <nav aria-label="Fil d'Ariane" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+        <nav aria-label="Fil d'Ariane" className="hidden flex-wrap items-center gap-1.5 text-sm text-muted-foreground sm:flex">
           <Link href="/app/dashboard" className="hover:text-foreground">Tableau de bord</Link>
           <ChevronRight className="size-3.5" aria-hidden="true" />
           <Link href={m.href} className="hover:text-foreground">{m.name}</Link>
@@ -58,7 +58,7 @@ export function ModuleHeader() {
   return (
     <header className="mb-5 space-y-1">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <nav aria-label="Fil d'Ariane" className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
         <Link href="/app/dashboard" className="hover:text-foreground">Tableau de bord</Link>
         <ChevronRight className="size-3.5" aria-hidden="true" />
         {isRoot ? <span aria-current="page">{m.name}</span> : (

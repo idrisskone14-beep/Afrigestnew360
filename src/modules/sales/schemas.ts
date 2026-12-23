@@ -63,6 +63,8 @@ export const invoiceSchema = z.object({
 });
 export type InvoiceInput = z.input<typeof invoiceSchema>;
 export const updateInvoiceSchema = invoiceSchema.extend({ id: uuid });
+/** Informations de suivi d'une facture déjà émise (rapport « Suivi des factures ») : ni montant, ni client, ni date d'émission. */
+export const invoiceTrackingSchema = invoiceSchema.pick({ customerOrderRef: true, receivedDate: true, servicePeriod: true }).extend({ id: uuid });
 export const issueInvoiceSchema = z.object({
   id: uuid, installments: z.coerce.number().int().min(1).max(24).default(1), allowOverLimit: z.boolean().default(false),
   // certification FNE à l'émission (si activée) : type de client et mode de paiement déclarés à la DGI

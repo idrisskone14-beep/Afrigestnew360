@@ -3,7 +3,7 @@ import { EntityDocuments } from "@/modules/documents/ui/entity-documents";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { Ban, Pencil, Trash2 } from "lucide-react";
+import { Ban, MailCheck, MailX, Pencil, Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/app/action-button";
 import { Status } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
@@ -79,18 +79,30 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         actions={<><PdfLinks kind="invoice" id={i.id} />{canUpdate && i.status === "DRAFT" && <Button variant="outline" asChild><Link href={`/app/sales/factures/${i.id}/modifier`}><Pencil className="size-4" /> Modifier</Link></Button>}</>}
       />
 
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-2 p-4">
-          {sendable && defaults && <SendDocumentDialog kind="invoice" id={i.id} defaults={defaults} resend={Boolean(i.sentAt)} />}
-          {sendable && <CopyShareLinkButton kind="invoice" id={i.id} />}
-          {i.status !== "CANCELLED" && i.kind === "STANDARD" && ctx.can("finance.invoice.create") && <MakeRecurringDialog invoiceId={i.id} customerName={i.customer.name} />}
-          {i.status === "DRAFT" && canUpdate && <IssueInvoiceDialog invoiceId={i.id} total={num(i.total)} currency={cur} canOverride={ctx.can("sales.discount.approve")} creditWarning={creditWarning} fne={fneEnabled && fneSettings?.autoCertify ? fneDefaults : undefined} />}
-          {open && ctx.can("finance.payment.create") && balance > 0 && <PaymentDialog invoiceId={i.id} balance={balance} currency={cur} willValidate={canValidate} accounts={accounts} />}
-          {live && ctx.can("finance.credit_note.create") && creditable.some((l) => l.creditable > 0) && <CreditNoteDialog invoiceId={i.id} lines={creditable} />}
-          {overdue && canUpdate && <ReminderDialog invoiceId={i.id} hasEmail={Boolean(i.customer.email)} nextLevel={i.reminders.length + 1} />}
-          {open && ctx.can("finance.invoice.delete") && i.payments.every((p) => p.status === "CANCELLED") && num(i.creditedAmount) === 0 && !(i.fneStatus && i.fneStatus !== "FAILED") && <ActionButton action={cancelInvoiceAction} input={{ id: i.id }} variant="outline" label="Annuler la facture" icon={<Ban className="size-4" />} success="Facture annulée" confirm={{ title: "Annuler cette facture ?", description: "Le numéro est conservé (statut « annulée ») et les quantités facturées sont libérées sur la commande.", confirmLabel: "Annuler la facture" }} />}
-          {i.status === "DRAFT" && ctx.can("finance.invoice.delete") && <ActionButton action={deleteInvoiceAction} input={{ id: i.id }} variant="destructive" label="Supprimer le brouillon" icon={<Trash2 className="size-4" />} redirectTo="/app/sales/factures" success="Brouillon supprimé" confirm={{ title: "Supprimer ce brouillon ?" }} />}
+      <Card className="py-0">
+        <CardContent className="space-y-3 p-4">
+          {sendable && (
+            <p role="status" className={`flex items-center gap-2 text-sm ${i.sentAt ? "text-muted-foreground" : "font-medium"}`}>
+              {i.sentAt ? <MailCheck className="size-4 text-brand-blue" aria-hidden="true" /> : <MailX className="size-4 text-warning" aria-hidden="true" />}
+              {i.sentAt ? `Envoyée au client le ${fmtDate(i.sentAt)}.` : "Pas encore envoyée au client."}
+            </p>
+          )}
           {i.status === "CANCELLED" && <p className="text-sm text-muted-foreground">Facture annulée le {fmtDate(i.cancelledAt)}.</p>}
+          {/* une seule action principale (verte) selon l'état ; les autres en second plan ; annuler / supprimer à part, à droite */}
+          <div className="flex flex-wrap items-center gap-2">
+            {i.status === "DRAFT" && canUpdate && <IssueInvoiceDialog invoiceId={i.id} total={num(i.total)} currency={cur} canOverride={ctx.can("sales.discount.approve")} creditWarning={creditWarning} fne={fneEnabled && fneSettings?.autoCertify ? fneDefaults : undefined} />}
+            {sendable && defaults && !i.sentAt && <SendDocumentDialog kind="invoice" id={i.id} defaults={defaults} />}
+            {open && ctx.can("finance.payment.create") && balance > 0 && <PaymentDialog invoiceId={i.id} balance={balance} currency={cur} willValidate={canValidate} accounts={accounts} primary={!sendable || Boolean(i.sentAt)} />}
+            {overdue && canUpdate && <ReminderDialog invoiceId={i.id} hasEmail={Boolean(i.customer.email)} nextLevel={i.reminders.length + 1} />}
+            {sendable && defaults && i.sentAt && <SendDocumentDialog kind="invoice" id={i.id} defaults={defaults} resend />}
+            {sendable && <CopyShareLinkButton kind="invoice" id={i.id} />}
+            {live && ctx.can("finance.credit_note.create") && creditable.some((l) => l.creditable > 0) && <CreditNoteDialog invoiceId={i.id} lines={creditable} />}
+            {i.status !== "CANCELLED" && i.kind === "STANDARD" && ctx.can("finance.invoice.create") && <MakeRecurringDialog invoiceId={i.id} customerName={i.customer.name} />}
+            <div className="flex flex-wrap gap-2 sm:ml-auto">
+              {open && ctx.can("finance.invoice.delete") && i.payments.every((p) => p.status === "CANCELLED") && num(i.creditedAmount) === 0 && !(i.fneStatus && i.fneStatus !== "FAILED") && <ActionButton action={cancelInvoiceAction} input={{ id: i.id }} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" label="Annuler la facture" icon={<Ban className="size-4" />} success="Facture annulée" confirm={{ title: "Annuler cette facture ?", description: "Le numéro est conservé (statut « annulée ») et les quantités facturées sont libérées sur la commande.", confirmLabel: "Annuler la facture" }} />}
+              {i.status === "DRAFT" && ctx.can("finance.invoice.delete") && <ActionButton action={deleteInvoiceAction} input={{ id: i.id }} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" label="Supprimer le brouillon" icon={<Trash2 className="size-4" />} redirectTo="/app/sales/factures" success="Brouillon supprimé" confirm={{ title: "Supprimer ce brouillon ?" }} />}
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -104,7 +116,6 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
       {recurringSource && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">Facture générée par le modèle récurrent <Link href="/app/sales/recurrentes" className="text-brand hover:underline">{recurringSource.title}</Link>.</p>}
       {i.kind === "DEPOSIT" && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">Facture d&apos;acompte : {deductedIn ? <>déduite de la facture finale <Link href={`/app/sales/factures/${deductedIn.id}`} className="text-brand hover:underline">{deductedIn.number ?? "brouillon"}</Link>.</> : "elle sera déduite automatiquement de la facture finale (créée depuis le devis ou la commande)."}</p>}
-      {sendable && <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">{i.sentAt ? `Envoyée au client le ${fmtDate(i.sentAt)}.` : "Pas encore envoyée au client."}</p>}
       <DispatchHistory rows={dispatches} />
 
       {i.installments.length > 1 && (

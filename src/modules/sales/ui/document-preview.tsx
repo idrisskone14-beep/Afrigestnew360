@@ -1,4 +1,5 @@
 import { DOCUMENT_BRAND } from "@/core/pdf/legal-footer";
+import { unitFor } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 
 /**
@@ -28,6 +29,9 @@ const num = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigit
 
 export function DocumentPreview({ data }: { data: PreviewData }) {
   const m = (n: number) => formatMoney(n, data.currency);
+  // un seul taux : le détail de TVA répéterait le récapitulatif, le taux est alors donné dans le libellé « TVA (18 %) »
+  const single = data.breakdown.length <= 1 ? data.breakdown[0] : undefined;
+  const totals = single ? data.totals.map((t) => (t.label === "Total TVA" || t.label === "TVA" ? { ...t, label: `TVA (${num(single.rate)} %)` } : t)) : data.totals;
   return (
     <article aria-label={`Aperçu du ${data.title.toLowerCase()}`} style={{ "--doc-accent": data.issuer.theme?.accent ?? "#007A58", "--doc-ink": data.issuer.theme?.ink ?? "#06192B", "--doc-on-accent": data.issuer.theme?.onAccent ?? "#FFFFFF" } as React.CSSProperties} className="mx-auto w-full max-w-[860px] rounded-sm bg-white p-6 text-[var(--doc-ink)] shadow-[0_2px_20px_rgb(11_12_36/0.18)] sm:p-9">
       <header className="flex items-start justify-between gap-4">
@@ -70,7 +74,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
       </div>
 
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[34rem] border-collapse text-xs">
+        <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]">
               <th className="px-2 py-2 text-left font-bold">Désignations</th>
@@ -87,9 +91,9 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
                   {l.description || <span className="italic text-[#4B6073]">Désignation…</span>}
                   {l.discountPct > 0 && <span className="block text-[#4B6073]">Remise {num(l.discountPct)} %</span>}
                 </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{num(l.quantity)} {l.unit}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{num(l.quantity)} {unitFor(l.quantity, l.unit)}</td>
                 <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{m(l.unitPrice)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(l.taxRate)}%</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{num(l.taxRate)} %</td>
                 <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{m(l.net)}</td>
               </tr>
             ))}
@@ -98,7 +102,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
       </div>
 
       <div className="mt-6 grid items-start gap-5 sm:grid-cols-[1fr_15rem]">
-        <table className="w-full max-w-[17rem] border-collapse text-xs">
+        {single || data.breakdown.length === 0 ? <div /> : <table className="w-full max-w-[17rem] border-collapse text-xs">
           <thead>
             <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]">
               <th className="px-2 py-2 text-left font-bold">Base</th>
@@ -110,18 +114,18 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
             {data.breakdown.map((b) => (
               <tr key={b.rate} className="border-b border-[#DCE6EC]">
                 <td className="whitespace-nowrap px-2 py-2 tabular-nums">{m(b.base)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{num(b.rate)}%</td>
+                <td className="px-2 py-2 text-right tabular-nums">{num(b.rate)} %</td>
                 <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{m(b.tax)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
         <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-[var(--doc-accent)] text-[var(--doc-on-accent)]"><th colSpan={2} className="px-2 py-2 text-left font-bold">Récapitulatif</th></tr>
           </thead>
           <tbody>
-            {data.totals.map((t) => (
+            {totals.map((t) => (
               <tr key={t.label} className="border-b border-[#DCE6EC]">
                 <td className={`px-2 py-2 ${t.bold ? "font-bold" : ""}`}>{t.label}</td>
                 <td className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${t.bold ? "font-bold" : ""}`}>{m(t.value)}</td>
@@ -151,7 +155,7 @@ export function DocumentPreview({ data }: { data: PreviewData }) {
 
       <footer className="mt-8 border-t border-[#DCE6EC] pt-3">
         <p className="whitespace-pre-line text-[11px] font-medium leading-snug">{data.issuer.footer}</p>
-        <p className="mt-0.5 text-[10px] text-[#4B6073]">{DOCUMENT_BRAND}</p>
+        <p className="mt-0.5 text-[11px] text-[#4B6073]">{DOCUMENT_BRAND}</p>
       </footer>
     </article>
   );

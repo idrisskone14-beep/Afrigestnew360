@@ -16,10 +16,12 @@ function Step({ href, disabled, label, children }: { href: string; disabled: boo
  * Avec la taille de page par défaut, le nombre de lignes choisi dans l'URL (`lignes`) s'applique ; une liste qui impose sa
  * propre taille la garde.
  */
-export function Pagination({ total, page, pageSize, basePath, searchParams }: {
+export function Pagination({ total, page, pageSize, basePath, searchParams, defaultSize = PAGE_SIZE }: {
   total: number; page: number; pageSize: number; basePath: string; searchParams: SearchParams;
+  /** Nombre de lignes quand l'adresse n'en précise pas (listes dont la taille est choisie dans l'URL). */
+  defaultSize?: number;
 }) {
-  const size = pageSize === PAGE_SIZE ? pageSizeOf(searchParams) : pageSize;
+  const size = pageSize === PAGE_SIZE ? pageSizeOf(searchParams, defaultSize) : pageSize;
   const selectable = pageSize === PAGE_SIZE && total > PAGE_SIZES[0];
   const pages = Math.max(1, Math.ceil(total / size));
   const current = Math.min(page, pages);

@@ -26,7 +26,7 @@ export default async function InventoryOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi icon={<Boxes className="size-4" />} label="Produits actifs" value={String(products)} href="/app/inventory/produits" />
         <Kpi icon={<Wallet className="size-4" />} label="Valeur du stock" value={formatMoney(valuation.total.toNumber(), cur)} hint="Coût moyen pondéré" />
         <Kpi icon={<AlertTriangle className="size-4" />} label="Sous le seuil minimum" value={String(low.length)} hint="Produits à réapprovisionner" tone={low.length ? "warn" : undefined} />
@@ -64,11 +64,11 @@ export default async function InventoryOverview() {
 
 function Kpi({ icon, label, value, hint, href, tone }: { icon: React.ReactNode; label: string; value: string; hint?: string; href?: string; tone?: "warn" }) {
   const card = (
-    <Card className={href ? "transition-colors hover:border-brand/50" : undefined}>
+    <Card className={href ? "h-full gap-0 py-0 transition-colors hover:border-brand/50" : "h-full gap-0 py-0"}>
       <CardContent className="space-y-1 p-5">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
         <div className={`truncate text-2xl font-semibold tracking-tight tabular ${tone === "warn" ? "text-warning" : ""}`}>{value}</div>
-        {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </CardContent>
     </Card>
   );

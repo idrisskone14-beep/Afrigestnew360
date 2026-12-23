@@ -2,6 +2,20 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Lisibilité et suivi des factures (2026-12)
+- **Suivi des factures clients** (Rapports) :
+  - **affichage par pages**, 50 factures par page par défaut (10 à 100 au choix). Les lignes d'une même facture restent sur la même page. Les indicateurs, la ligne « Total général » et les exports Excel, CSV et PDF portent toujours sur tout le rapport ;
+  - les lignes d'une même facture sont **regroupées** : n° de facture, client, BC, dates, période et statut ne sont écrits qu'une fois ;
+  - **modification depuis le rapport** (crayon en début de ligne) du n° de BC du client, de la date de réception et de la période facturée, même sur une facture émise ou payée. Ces informations ne touchent ni les montants ni la certification FNE. La réception ne peut pas précéder l'émission. Chaque modification est tracée dans le journal d'audit (droit « modifier les factures ») ;
+  - lien direct vers la facture sur chaque ligne.
+- **Mobile** : les listes s'affichent en cartes lisibles (libellé et valeur) au lieu d'un tableau qui déborde ; fil d'Ariane masqué, boutons d'action qui passent à la ligne, filtres de dates côte à côte.
+- **Listes sur ordinateur** : les textes longs passent à la ligne au lieu d'élargir le tableau (17 pages débordaient en 1280 px, il en reste 3) ; dates et statuts ne se coupent jamais. Factures : le reste à payer est affiché sous le total TTC. Colonne « Envoi » en clair (« 12 déc. » / « Non envoyé »).
+- **Fiche facture** : statut d'envoi en tête du bloc d'actions, une seule action principale (envoyer, puis encaisser), annuler et supprimer à l'écart.
+- **Menu** : libellés courts (Ventes, Achats, Stock, Personnel…), sous-menus RH moins imbriqués, menu un peu plus étroit.
+- **Vues d'ensemble** : cartes d'indicateurs de hauteur égale sur une grille qui s'adapte à la largeur ; liste « À traiter » de la flotte plus claire (pastille, badge « Urgent », lien).
+- **Factures (PDF et aperçu)** : avec un seul taux de TVA, le tableau de ventilation disparaît au profit de « TVA (18 %) » ; unités accordées (« 26 sacs », « 1,5 tonne ») ; aperçu de l'éditeur sans colonne coupée.
+- Détails : textes trop petits agrandis, boutons désactivés plus reconnaissables.
+
 ## Paramètres : personnalisation des documents (2026-12)
 - **Nouvel onglet « Personnalisation »** dans Paramètres, qui remplace « Numérotation » (l'ancienne adresse y redirige).
 - **Couleurs des documents** : couleur principale (bandeaux des tableaux, récapitulatif, intitulés) et couleur du texte, au choix parmi 8 teintes proposées ou en saisie libre (#RRGGBB), avec un **aperçu en direct** d'une facture. Bouton « Couleurs par défaut ».

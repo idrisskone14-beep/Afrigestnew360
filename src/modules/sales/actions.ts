@@ -15,7 +15,7 @@ import * as pay from "./payments";
 import * as qt from "./quotes";
 import {
   creditNoteSchema, deliverySchema, idSchema, invoiceSchema, issueInvoiceSchema, groupedPaymentSchema, openingBalanceSchema, orderSchema, paymentSchema, quoteSchema, quoteStatusSchema, reminderSchema,
-  sendDocumentSchema, shareLinkSchema, updateInvoiceSchema, updateOrderSchema, updateQuoteSchema,
+  invoiceTrackingSchema, sendDocumentSchema, shareLinkSchema, updateInvoiceSchema, updateOrderSchema, updateQuoteSchema,
 } from "./schemas";
 import { z } from "zod";
 
@@ -68,6 +68,7 @@ export const updateInvoiceAction = defineTenantAction({ input: updateInvoiceSche
 export const deleteInvoiceAction = defineTenantAction({ input: idSchema, module: M, permission: "finance.invoice.delete", handler: async ({ ctx, input }) => { await inv.deleteInvoice(ctx, input.id); bust(); } });
 export const invoiceFromOrderAction = defineTenantAction({ input: z.object({ id: z.string().uuid(), onlyDelivered: z.boolean().default(false) }), module: M, permission: ["sales.order.read", "finance.invoice.create"], handler: async ({ ctx, input }) => { const i = await inv.createInvoiceFromOrder(ctx, input.id, { onlyDelivered: input.onlyDelivered }); bust(); return { id: i.id }; } });
 export const issueInvoiceAction = defineTenantAction({ input: issueInvoiceSchema, module: M, permission: "finance.invoice.update", handler: async ({ ctx, input }) => { const i = await inv.issueInvoice(ctx, input); bust(); return { number: i.number, fne: i.fne }; } });
+export const updateInvoiceTrackingAction = defineTenantAction({ input: invoiceTrackingSchema, module: M, permission: "finance.invoice.update", handler: async ({ ctx, input }) => { await inv.updateInvoiceTracking(ctx, input); bust(); revalidatePath("/app/reports", "layout"); } });
 export const cancelInvoiceAction = defineTenantAction({ input: idSchema, module: M, permission: "finance.invoice.delete", handler: async ({ ctx, input }) => { await inv.cancelInvoice(ctx, input.id); bust(); } });
 export const remindInvoiceAction = defineTenantAction({ input: reminderSchema, module: M, permission: "finance.invoice.update", handler: async ({ ctx, input }) => { await inv.remindInvoice(ctx, input); bust(); } });
 
