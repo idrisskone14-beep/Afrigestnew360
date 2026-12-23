@@ -28,6 +28,11 @@ import { loadContext } from "./seed-demo";
 const DAY = 86_400_000;
 const dateStr = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10);
 const inDays = (n: number) => dateStr(-n);
+/** Décale une période (en jours passés) vers aujourd'hui tant qu'elle chevauche deux années : un congé se saisit année par année. */
+const oneYear = (from: number, to: number): [string, string] => {
+  while (dateStr(from).slice(0, 4) !== dateStr(to).slice(0, 4)) { from--; to--; }
+  return [dateStr(from), dateStr(to)];
+};
 
 /** Petit PDF lisible pour les documents de démonstration (vrai fichier, vérifié comme les envois des utilisateurs). */
 function pdf(title: string, lines: string[]): Promise<Buffer> {
@@ -102,13 +107,18 @@ export async function seedPeopleDemo(companyId: string, userId: string, users: {
   const annual = types.find((t) => t.name === "Congé annuel")!;
   const sick = types.find((t) => t.name === "Maladie")!;
   const aminata = byName("Aminata");
-  const seed = async (employeeId: string, typeId: string, from: number, to: number, reason: string) => leave.requestLeave(ctx, leaveRequestSchema.parse({ employeeId, typeId, startDate: dateStr(from), endDate: dateStr(to), reason }));
+  const seed = async (employeeId: string, typeId: string, from: number, to: number, reason: string) => {
+    const [startDate, endDate] = oneYear(from, to);
+    return leave.requestLeave(ctx, leaveRequestSchema.parse({ employeeId, typeId, startDate, endDate, reason }));
+  };
   await seed(byName("Koffi").id, annual.id, 70, 63, "Congés annuels");
   await seed(byName("Awa").id, sick.id, 20, 18, "Arrêt maladie");
-  await leave.requestLeave(ctx, leaveRequestSchema.parse({ employeeId: byName("Drissa").id, typeId: annual.id, startDate: inDays(8), endDate: inDays(12), reason: "Congés annuels" })); // à venir ; approuvé d'office (le DG est l'unique valideur)
+  const [drissaFrom, drissaTo] = oneYear(-8, -12);
+  await leave.requestLeave(ctx, leaveRequestSchema.parse({ employeeId: byName("Drissa").id, typeId: annual.id, startDate: drissaFrom, endDate: drissaTo, reason: "Congés annuels" })); // à venir ; approuvé d'office (le DG est l'unique valideur)
   if (aminata.userId && userOf.employee) {
     const self = await loadContext(companyId, userOf.employee);
-    await leave.requestLeave(self, leaveRequestSchema.parse({ employeeId: aminata.id, typeId: annual.id, startDate: inDays(14), endDate: inDays(18), reason: "Voyage en famille" }));
+    const [startDate, endDate] = oneYear(-14, -18);
+    await leave.requestLeave(self, leaveRequestSchema.parse({ employeeId: aminata.id, typeId: annual.id, startDate, endDate, reason: "Voyage en famille" }));
   }
   log("congés : 3 approuvés, 1 demande en attente de validation");
 

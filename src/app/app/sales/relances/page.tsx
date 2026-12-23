@@ -38,7 +38,7 @@ export default async function RemindersPage() {
                       <TableCell className="text-sm"><span className="font-medium text-destructive">{fmtDate(i.dueDate)}</span><span className="block text-xs text-muted-foreground">{days} jour{days > 1 ? "s" : ""} de retard</span></TableCell>
                       <TableCell className="text-right text-sm font-medium tabular">{formatMoney(invoiceBalance(i).toNumber(), i.currency)}</TableCell>
                       <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{i.reminders[0] ? `n°${i.reminders[0].level} le ${fmtDate(i.reminders[0].sentAt)}` : "Jamais"}</TableCell>
-                      <TableCell>{canRemind && <ReminderDialog invoiceId={i.id} hasEmail={Boolean(i.customer.email)} nextLevel={i._count.reminders + 1} />}</TableCell>
+                      <TableCell>{canRemind && <ReminderDialog compact invoiceId={i.id} hasEmail={Boolean(i.customer.email)} nextLevel={i._count.reminders + 1} />}</TableCell>
                     </TableRow>
                   );
                 })}

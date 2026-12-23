@@ -51,7 +51,7 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi label="Salaires bruts" value={formatMoney(num(run.totalGross), cur)} />
         <Kpi label="Retenues salariales" value={formatMoney(num(run.totalDeductions), cur)} />
         <Kpi label="Net à payer" value={formatMoney(num(run.totalNet), cur)} strong />
@@ -85,5 +85,5 @@ export default async function RunDetailPage({ params }: { params: Promise<{ id: 
 }
 
 function Kpi({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
-  return <Card><CardContent className="space-y-1 p-5"><p className="text-sm text-muted-foreground">{label}</p><p className={`truncate text-xl font-semibold tracking-tight tabular ${strong ? "text-brand" : ""}`}>{value}</p>{hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}</CardContent></Card>;
+  return <Card className="gap-0 py-0"><CardContent className="space-y-1 p-5"><p className="text-sm text-muted-foreground">{label}</p><p className={`truncate text-xl font-semibold tracking-tight tabular ${strong ? "text-brand" : ""}`}>{value}</p>{hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}</CardContent></Card>;
 }

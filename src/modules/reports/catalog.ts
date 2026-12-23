@@ -293,6 +293,8 @@ const invoiceTracking: ReportDef = {
           unit: l.unit, unitPrice: num(l.unitPrice), ht: num(l.netAmount), tva: num(l.taxAmount), ttc: num(l.total),
           status: overdue ? "Échue" : INVOICE_STATUS[inv.status] ?? inv.status,
           paid: i === 0 ? num(inv.amountPaid) : null, credited: i === 0 ? num(inv.creditedAmount) : null, balance: i === 0 ? num(balanceOf(inv)) : null,
+          // champs techniques (hors colonnes, donc hors exports) : modification du suivi depuis l'écran du rapport
+          ...(i === 0 ? { _invoiceId: inv.id, _ref: inv.customerOrderRef ?? "", _received: inv.receivedDate ? inv.receivedDate.toISOString().slice(0, 10) : "", _period: inv.servicePeriod ?? "" } : {}),
         });
       });
     }

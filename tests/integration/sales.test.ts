@@ -426,9 +426,28 @@ describe("suivi des factures clients (par bon de commande du client)", () => {
     expect((await invoices.listInvoices(s.ctx, { q: "0249", skip: 0, take: 10 })).total).toBe(2);
     expect((await orders.listOrders(s.ctx, { q: "BCF2025-07", skip: 0, take: 10 })).rows.map((x) => x.id)).toEqual([o.id]);
 
+    // modification du suivi depuis le rapport, même sur une facture émise et payée : BC, réception, période (rien d'autre)
+    const { invoiceTrackingSchema } = await import("@/modules/sales/schemas");
+    const row1 = (await report({ client: sibm.id })).table.rows[0]!;
+    expect(row1).toMatchObject({ _invoiceId: i1.id, _ref: "BCF2025-07-0249", _received: "2025-11-14", _period: "2025-07" });
+    expect((await report({ client: sibm.id })).table.columns.some((c) => c.key.startsWith("_"))).toBe(false); // jamais dans les exports
+    await invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, customerOrderRef: " BCF2025-07-0250 ", receivedDate: "2025-11-20", servicePeriod: "2025-08" }));
+    const after = await invoices.getInvoice(s.ctx, i1.id);
+    expect(after).toMatchObject({ customerOrderRef: "BCF2025-07-0250", servicePeriod: "2025-08", status: "PAID" });
+    expect(after.receivedDate!.toISOString().slice(0, 10)).toBe("2025-11-20");
+    expect(Number(after.total)).toBe(413885);
+    expect((await report({ client: sibm.id })).table.rows[0]).toMatchObject({ orderRef: "BCF2025-07-0250", period: "août 2025" });
+    expect(await platformDb.auditLog.count({ where: { companyId: s.company.id, action: "invoice.tracking.update", resourceId: i1.id } })).toBe(1);
+    // réception avant l'émission refusée ; champs vidés acceptés ; période invalide refusée par le schéma
+    await expect(invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, receivedDate: "2025-10-30" }))).rejects.toMatchObject({ code: "BUSINESS_RULE" });
+    expect(invoiceTrackingSchema.safeParse({ id: i1.id, servicePeriod: "2025-13" }).success).toBe(false);
+    await invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, customerOrderRef: "", receivedDate: "", servicePeriod: "" }));
+    expect(await invoices.getInvoice(s.ctx, i1.id)).toMatchObject({ customerOrderRef: null, receivedDate: null, servicePeriod: null });
+
     // isolation : une autre entreprise ne voit rien, même en passant l'identifiant du client
     const B = await setup();
     expect((await buildReport(B.ctx, "suivi-factures-clients", (k) => ({ client: sibm.id } as Record<string, string>)[k])).result.table.rows).toHaveLength(0);
+    await expect(invoices.updateInvoiceTracking(B.ctx, invoiceTrackingSchema.parse({ id: i2.id, customerOrderRef: "INTRUS" }))).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

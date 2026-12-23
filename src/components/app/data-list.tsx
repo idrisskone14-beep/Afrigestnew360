@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Download, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TableStack } from "@/components/ui/table";
 
 interface Scope {
   selected: ReadonlySet<string>;
@@ -64,7 +65,7 @@ export function ListScope({ children, filename = "export" }: { children: React.R
     allSelected: selected.size === 0 ? false : selected.size === rowCount ? true : "indeterminate",
   }), [selected, rowCount, toggle, register, toggleAll, clear, exportCsv]);
 
-  return <ScopeContext.Provider value={value}><div ref={root}>{children}</div></ScopeContext.Provider>;
+  return <ScopeContext.Provider value={value}><TableStack><div ref={root}>{children}</div></TableStack></ScopeContext.Provider>;
 }
 
 /** Bouton « Exporter » de la barre d'outils : CSV des lignes affichées. */

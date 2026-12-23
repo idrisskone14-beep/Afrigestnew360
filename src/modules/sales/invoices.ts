@@ -18,7 +18,7 @@ import type { z } from "zod";
 import { lineData, parseDate, resolveLines } from "@/core/documents/lines";
 import { getOrder, refreshOrderStatus } from "./orders";
 import { autoCertify } from "./fne/service";
-import type { creditNoteSchema, invoiceSchema, issueInvoiceSchema, reminderSchema, updateInvoiceSchema } from "./schemas";
+import type { creditNoteSchema, invoiceSchema, invoiceTrackingSchema, issueInvoiceSchema, reminderSchema, updateInvoiceSchema } from "./schemas";
 
 type Ctx = TenantContext;
 const blank = (v?: string | null) => (v && v.trim() ? v.trim() : null);
@@ -256,6 +256,24 @@ export async function issueInvoice(ctx: Ctx, input: z.output<typeof issueInvoice
   // l'état est enregistré sur la facture et la certification peut être relancée depuis sa fiche
   const fne = await autoCertify(ctx, "invoice", inv.id, { template: input.fneTemplate, paymentMethod: input.fnePaymentMethod });
   return Object.assign(issued, { fne });
+}
+
+/**
+ * Suivi d'une facture émise : n° de BC du client, date de réception (dépôt chez le client) et période facturée.
+ * Ces informations n'entrent ni dans les montants ni dans la certification FNE : elles restent modifiables après émission.
+ */
+export async function updateInvoiceTracking(ctx: Ctx, input: z.output<typeof invoiceTrackingSchema>) {
+  const inv = await ctx.db.invoice.findFirst({ where: { id: input.id }, select: { id: true, number: true, status: true, issueDate: true, customerOrderRef: true, receivedDate: true, servicePeriod: true } });
+  if (!inv) throw notFound("Facture");
+  if (inv.status === "CANCELLED") throw businessRule("Facture annulée : son suivi n'est plus modifiable.");
+  const data = { customerOrderRef: blank(input.customerOrderRef), receivedDate: parseDate(input.receivedDate), servicePeriod: blank(input.servicePeriod) };
+  const day = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : null);
+  if (data.receivedDate && inv.issueDate && day(data.receivedDate)! < day(inv.issueDate)!) throw businessRule("La date de réception ne peut pas précéder la date d'émission de la facture.");
+  const before = { customerOrderRef: inv.customerOrderRef, receivedDate: day(inv.receivedDate), servicePeriod: inv.servicePeriod };
+  const after = { customerOrderRef: data.customerOrderRef, receivedDate: day(data.receivedDate), servicePeriod: data.servicePeriod };
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  await ctx.db.invoice.update({ where: { id: inv.id }, data });
+  await audit(ctx, { action: "invoice.tracking.update", resource: "Invoice", resourceId: inv.id, summary: `${ctx.user.name} a modifié le suivi de la facture ${inv.number ?? "brouillon"}.`, before, after });
 }
 
 export async function cancelInvoice(ctx: Ctx, id: string) {

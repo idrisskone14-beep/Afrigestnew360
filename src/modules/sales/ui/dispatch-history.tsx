@@ -24,14 +24,21 @@ export function DispatchHistory({ rows }: { rows: Row[] }) {
   );
 }
 
-/** Pastille « Envoi » des listes : enveloppe pleine si le document est parti par e-mail, barrée sinon. */
+/** Colonne « Envoi » des listes : date d'envoi par e-mail, ou « Non envoyé » bien visible. */
 export function SentCell({ at, applicable = true }: { at: Date | null; applicable?: boolean }) {
   if (!applicable) return <span className="text-muted-foreground">—</span>;
-  const label = at ? `Envoyé le ${fmtDateTime(at)}` : "Pas encore envoyé";
+  if (at) {
+    return (
+      <span title={`Envoyé le ${fmtDateTime(at)}`} className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground">
+        <MailCheck className="size-4 shrink-0 text-brand-blue" aria-hidden="true" />{sentDay.format(new Date(at))}
+      </span>
+    );
+  }
   return (
-    <span title={label} className={at ? "inline-grid size-8 place-items-center rounded-md bg-brand-blue/10 text-brand-blue" : "inline-grid size-8 place-items-center rounded-md bg-warning/15 text-warning"}>
-      {at ? <MailCheck className="size-4" aria-hidden="true" /> : <MailX className="size-4" aria-hidden="true" />}
-      <span className="sr-only">{label}</span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium">
+      <MailX className="size-4 shrink-0 text-warning" aria-hidden="true" />Non envoyé
     </span>
   );
 }
+
+const sentDay = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });

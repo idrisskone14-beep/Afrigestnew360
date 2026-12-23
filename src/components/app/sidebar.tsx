@@ -47,6 +47,13 @@ function PlainLink({ href, icon, children, active, onNavigate, trailing }: {
   );
 }
 
+/** Noms courts des modules dans le menu (le nom complet reste en infobulle et dans les titres de page). */
+const SHORT_NAMES: Record<string, string> = {
+  sales: "Ventes", purchases: "Achats", inventory: "Stock", hr: "Personnel", projects: "Projets",
+  documents: "Documents", reports: "Rapports", fleet: "Flotte", construction: "Chantiers",
+};
+const shortName = (m: NavModule) => SHORT_NAMES[m.key] ?? m.name;
+
 type SubItem = NavModule["items"][number];
 const subLinkClass = (active: boolean, indent: string) => cn("block rounded-md py-2 pr-3 text-sm transition-colors", indent, active ? "font-semibold text-brand" : "text-foreground/75 hover:bg-muted hover:text-foreground");
 
@@ -73,10 +80,10 @@ function SubGroup({ label, items, activeHref, onNavigate }: { label: string; ite
   const open = openByUser ?? hasActive;
   return (
     <li>
-      <button type="button" aria-expanded={open} onClick={() => setOpenByUser(!open)} className={cn("flex w-full items-center gap-1.5 rounded-md py-1.5 pl-10 pr-3 text-left text-xs font-medium uppercase tracking-wide transition-colors hover:bg-muted", hasActive ? "text-foreground" : "text-muted-foreground")}>
-        <ChevronDown className={cn("size-3 shrink-0 transition-transform duration-200", open ? "rotate-0" : "-rotate-90")} aria-hidden="true" />{label}
+      <button type="button" aria-expanded={open} onClick={() => setOpenByUser(!open)} className={cn("flex w-full items-center gap-1.5 rounded-md py-2 pl-9 pr-3 text-left text-sm transition-colors hover:bg-muted", hasActive ? "font-medium text-foreground" : "text-foreground/75")}>
+        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-200", open ? "rotate-0" : "-rotate-90")} aria-hidden="true" />{label}
       </button>
-      <ul className={open ? "block" : "hidden"}>{items.map((i) => <li key={i.href}><SubLink item={i} activeHref={activeHref} onNavigate={onNavigate} indent="pl-14" /></li>)}</ul>
+      <ul className={cn("ml-[2.6rem] border-l", open ? "block" : "hidden")}>{items.map((i) => <li key={i.href}><SubLink item={i} activeHref={activeHref} onNavigate={onNavigate} indent="pl-3" /></li>)}</ul>
     </li>
   );
 }
@@ -92,12 +99,12 @@ function ModuleGroup({ module: m, pathname, onNavigate }: { module: NavModule; p
   return (
     <div className={cn("rounded-lg", open && "bg-muted/60")}>
       <button
-        type="button" aria-expanded={open} aria-controls={panelId}
+        type="button" aria-expanded={open} aria-controls={panelId} title={m.name}
         onClick={() => setOpenByUser(!open)}
         className={cn("flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted", inModule ? "font-semibold text-foreground" : "text-foreground/80")}
       >
         <ModuleIcon name={m.icon} className={cn("size-4 shrink-0", inModule ? "text-brand" : "text-muted-foreground")} />
-        <span className="truncate">{m.name}</span>
+        <span className="truncate">{shortName(m)}</span>
         <ChevronDown className={cn("ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200", open ? "rotate-0" : "-rotate-90")} aria-hidden="true" />
       </button>
       <div id={panelId} className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
@@ -135,7 +142,7 @@ function RailItem({ href, label, short, icon: Icon, color, active }: { href: str
           )}>
             <Icon className="size-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
           </span>
-          <span className={cn("max-w-full truncate px-0.5 text-[10.5px] leading-tight", active ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{short}</span>
+          <span className={cn("max-w-full truncate px-0.5 text-[11px] leading-tight", active ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{short}</span>
         </Link>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={6}>{label}</TooltipContent>
@@ -180,7 +187,7 @@ export function SidebarContent({ modules, canSeeSettings, validations, onNavigat
 
   const renderModule = (m: NavModule) => m.items.length > 1
     ? <ModuleGroup key={m.key} module={m} pathname={pathname} onNavigate={onNavigate} />
-    : <PlainLink key={m.key} href={m.items[0]?.href ?? m.href} icon={<ModuleIcon name={m.icon} className="size-4" />} active={is(m.href)} onNavigate={onNavigate}>{m.name}</PlainLink>;
+    : <PlainLink key={m.key} href={m.items[0]?.href ?? m.href} icon={<ModuleIcon name={m.icon} className="size-4" />} active={is(m.href)} onNavigate={onNavigate}>{shortName(m)}</PlainLink>;
 
   return (
     <div className="flex h-full flex-col bg-card text-foreground">

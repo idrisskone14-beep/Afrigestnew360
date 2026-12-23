@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, CircleCheck } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleCheck } from "lucide-react";
 import { forbidden, redirect } from "next/navigation";
 import { AnimatedValue } from "@/components/app/animated-value";
+import { StatusBadge } from "@/components/app/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { d } from "@/core/money";
@@ -36,7 +37,7 @@ export default async function FleetOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi label="Véhicules" value={String(total)} hint={`${count("ACTIVE")} en service · ${count("IN_MAINTENANCE")} en maintenance · ${count("OUT_OF_SERVICE")} hors service`} href="/app/fleet/vehicules" />
         <Kpi label="Missions en cours" value={String(inProgress)} href="/app/fleet/missions?statut=IN_PROGRESS" />
         <Kpi label="Coûts du mois" value={money(tot.cost)} hint={`Produit ${money(tot.revenue)} · marge ${money(tot.revenue - tot.cost)}`} tone={tot.revenue - tot.cost < 0 ? "danger" : undefined} href="/app/fleet/vehicules" />
@@ -47,11 +48,18 @@ export default async function FleetOverviewPage() {
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="size-4" /> À traiter ({attention.length})</CardTitle></CardHeader>
         <CardContent>
           {attention.length === 0 ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Assurances, visites techniques, permis et entretiens sont à jour.</p> : (
-            <ul className="divide-y text-sm">
+            <ul className="-mx-6 divide-y text-sm">
               {attention.slice(0, 20).map((a, i) => (
-                <li key={i} className="py-2"><Link href={a.href} className={cn("hover:underline", a.severity === "danger" && "font-medium text-destructive")}>{a.label}</Link></li>
+                <li key={i}>
+                  <Link href={a.href} className="group flex items-center gap-3 px-6 py-2.5 transition-colors hover:bg-muted/60">
+                    <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", a.severity === "danger" ? "bg-destructive" : "bg-warning")} />
+                    <span className="min-w-0 flex-1">{a.label}</span>
+                    {a.severity === "danger" && <StatusBadge tone="danger">Urgent</StatusBadge>}
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </Link>
+                </li>
               ))}
-              {attention.length > 20 && <li className="pt-2 text-xs text-muted-foreground">… et {attention.length - 20} autres.</li>}
+              {attention.length > 20 && <li className="px-6 pt-2 text-xs text-muted-foreground">… et {attention.length - 20} autres.</li>}
             </ul>
           )}
         </CardContent>
@@ -84,7 +92,7 @@ export default async function FleetOverviewPage() {
 function Kpi({ label, value, hint, href, tone }: { label: string; value: string; hint?: string; href: string; tone?: "danger" | "warning" }) {
   return (
     <Link href={href}>
-      <Card className="h-full transition-colors hover:border-brand"><CardContent className="space-y-1 p-5">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand"><CardContent className="space-y-1 p-5">
         <p className="text-sm text-muted-foreground">{label}</p>
         <p className={cn("truncate text-2xl font-semibold tracking-tight tabular", tone === "danger" && "text-destructive", tone === "warning" && "text-warning")}><AnimatedValue value={value} /></p>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

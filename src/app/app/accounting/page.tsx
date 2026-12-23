@@ -37,7 +37,7 @@ export default async function AccountingOverview() {
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">Exercice <span className="font-medium text-foreground">{fy.name}</span> ({fmtDate(fy.startDate)} → {fmtDate(fy.endDate)}) · {fy.status === "OPEN" ? "ouvert" : "clôturé"}</p>
       {is && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
           <Kpi icon={<TrendingUp className="size-4" />} label="Produits" value={formatMoney(is.totalProducts.toNumber(), cur)} href="/app/accounting/etats" />
           <Kpi icon={<Wallet className="size-4" />} label="Charges" value={formatMoney(is.totalCharges.toNumber(), cur)} href="/app/accounting/etats" />
           <Kpi icon={<BookOpenCheck className="size-4" />} label="Résultat" value={formatMoney(is.result.toNumber(), cur)} tone={is.result.lt(0) ? "danger" : undefined} href="/app/accounting/etats" />
@@ -75,11 +75,11 @@ export default async function AccountingOverview() {
 function Kpi({ icon, label, value, hint, href, tone }: { icon: React.ReactNode; label: string; value: string; hint?: string; href: string; tone?: "danger" }) {
   return (
     <Link href={href}>
-      <Card className="transition-colors hover:border-brand/50">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand/50">
         <CardContent className="space-y-1 p-5">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
           <div className={`truncate text-xl font-semibold tracking-tight tabular 2xl:text-2xl ${tone === "danger" ? "text-destructive" : ""}`}>{value}</div>
-          {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </CardContent>
       </Card>
     </Link>

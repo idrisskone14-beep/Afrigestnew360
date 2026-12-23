@@ -65,7 +65,7 @@ export function IssueInvoiceDialog({ invoiceId, total, currency, canOverride, cr
   );
 }
 
-export function PaymentDialog({ invoiceId, balance, currency, willValidate, accounts }: { invoiceId: string; balance: number; currency: string; willValidate: boolean; accounts?: { id: string; name: string }[] }) {
+export function PaymentDialog({ invoiceId, balance, currency, willValidate, accounts, primary = true }: { invoiceId: string; balance: number; currency: string; willValidate: boolean; accounts?: { id: string; name: string }[]; /** Bouton principal de la page (vert) ou secondaire. */ primary?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -82,7 +82,7 @@ export function PaymentDialog({ invoiceId, balance, currency, willValidate, acco
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setError(null); setF((s) => ({ ...s, amount: String(balance) })); } }}>
-      <DialogTrigger asChild><Button><CircleDollarSign className="size-4" /> Enregistrer un paiement</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant={primary ? "default" : "outline"}><CircleDollarSign className="size-4" /> Enregistrer un paiement</Button></DialogTrigger>
       <DialogContent>
         <DialogHeader><DialogTitle>Enregistrer un paiement</DialogTitle><DialogDescription>Reste à payer : {formatMoney(balance, currency)}. {willValidate ? "Le paiement est validé immédiatement." : "Le paiement devra être validé par un responsable avant de réduire le solde."}</DialogDescription></DialogHeader>
         <div className="grid gap-4">
@@ -153,7 +153,7 @@ export function CreditNoteDialog({ invoiceId, lines }: { invoiceId: string; line
   );
 }
 
-export function ReminderDialog({ invoiceId, hasEmail, nextLevel }: { invoiceId: string; hasEmail: boolean; nextLevel: number }) {
+export function ReminderDialog({ invoiceId, hasEmail, nextLevel, compact = false }: { invoiceId: string; hasEmail: boolean; nextLevel: number; /** Petit bouton (lignes de tableau). */ compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -171,7 +171,7 @@ export function ReminderDialog({ invoiceId, hasEmail, nextLevel }: { invoiceId: 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setError(null); }}>
-      <DialogTrigger asChild><Button variant="outline" size="sm"><BellRing className="size-4" /> Relancer</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline" size={compact ? "sm" : "default"}><BellRing className="size-4" /> Relancer</Button></DialogTrigger>
       <DialogContent>
         <DialogHeader><DialogTitle>Relance n°{nextLevel}</DialogTitle><DialogDescription>Un e-mail de rappel est envoyé au client, ou la relance est simplement consignée (appel, visite).</DialogDescription></DialogHeader>
         <div className="grid gap-4">

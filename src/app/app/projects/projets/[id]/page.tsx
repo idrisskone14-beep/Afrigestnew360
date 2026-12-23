@@ -79,7 +79,7 @@ async function Summary({ ctx, projectId, cur, canInvoice, hasCustomer }: { ctx: 
   const over = s.budgetUsedPct !== null && s.budgetUsedPct > 100;
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi label="Avancement" value={s.tasks.total ? `${Math.round((s.tasks.done / s.tasks.total) * 100)} %` : "—"} hint={`${s.tasks.done} / ${s.tasks.total} tâches terminées`} />
         <Kpi label="Temps passé" value={`${s.hours.toNumber()} h`} hint={`${s.billableHours.toNumber()} h facturables · ${s.billedHours.toNumber()} h facturées`} />
         <Kpi label="Coûts totaux" value={m(s.totalCost)} hint={s.budgetUsedPct === null ? "Aucun budget défini" : `${s.budgetUsedPct} % du budget de ${m(s.budget)}`} tone={over ? "danger" : undefined} />
@@ -181,5 +181,5 @@ async function TimeTab({ ctx, projectId, employees, readOnly }: { ctx: PageCtx; 
 
 const Row = ({ label, value, bold }: { label: string; value: string; bold?: boolean }) => <div className={`flex justify-between gap-4 ${bold ? "font-semibold" : ""}`}><span className={bold ? "" : "text-muted-foreground"}>{label}</span><span className="tabular">{value}</span></div>;
 function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "danger" }) {
-  return <Card><CardContent className="space-y-1 p-5"><p className="text-sm text-muted-foreground">{label}</p><p className={`truncate text-xl font-semibold tracking-tight tabular ${tone === "danger" ? "text-destructive" : ""}`}>{value}</p>{hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}</CardContent></Card>;
+  return <Card className="gap-0 py-0"><CardContent className="space-y-1 p-5"><p className="text-sm text-muted-foreground">{label}</p><p className={`truncate text-xl font-semibold tracking-tight tabular ${tone === "danger" ? "text-destructive" : ""}`}>{value}</p>{hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}</CardContent></Card>;
 }

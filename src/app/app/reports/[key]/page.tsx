@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { AppError } from "@/core/errors";
 import { requireModulePage } from "@/core/tenant/guards";
 import { PRINT_ONLY_CLASS } from "@/lib/print";
-import { buildQuery, param, type SearchParams } from "@/lib/list-params";
+import { Pagination } from "@/components/app/pagination";
+import { PAGE_SIZE, buildQuery, pageSizeOf, param, parseListParams, type SearchParams } from "@/lib/list-params";
+import { InvoiceTrackingActions } from "@/modules/sales/ui/invoice-tracking-dialog";
 import { REPORT_BY_KEY } from "@/modules/reports/catalog";
 import { FILTER_PARAMS, isoDay } from "@/modules/reports/filters";
 import { buildReport, canRunReport, filterOptions } from "@/modules/reports/service";
@@ -20,6 +22,7 @@ import type { FilterKey } from "@/modules/reports/types";
 
 const LABELS: Record<Exclude<FilterKey, "period">, string> = { branch: "Agence", department: "Département", user: "Utilisateur", customer: "Client", supplier: "Fournisseur", project: "Projet", costCenter: "Centre de coûts" };
 const selectCls = "h-9 max-w-52 rounded-md border bg-background px-2 text-sm";
+const REPORT_PAGE_SIZE = 50;
 
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
   const { key } = await params;
@@ -38,6 +41,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const canExport = ctx.can("reports.export.run");
   const exportQuery = (format: string) => `/api/reports/${key}/export${buildQuery(sp, { format })}`;
   const t = result.table;
+  // affichage par pages (50 lignes par défaut, 10 à 100 au choix) ; les totaux et les exports portent sur tout le rapport.
+  // Le suivi des factures compte par facture : les lignes d'une même facture restent sur la même page.
+  const tracking = key === "suivi-factures-clients";
+  const size = pageSizeOf(sp, REPORT_PAGE_SIZE);
+  const lp = parseListParams(sp, size);
+  const units = tracking ? t.rows.flatMap((r, i) => (i === 0 || r.number !== t.rows[i - 1]!.number ? [i] : [])) : t.rows.map((_, i) => i);
+  const pages = Math.max(1, Math.ceil(units.length / size));
+  const page = Math.min(lp.page, pages);
+  const shown = { ...t, rows: t.rows.slice(units[(page - 1) * size] ?? 0, units[page * size] ?? t.rows.length) };
+  const canEditTracking = tracking && ctx.can("finance.invoice.update");
 
   return (
     <>
@@ -53,8 +66,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
 
       <form method="get" role="search" aria-label="Filtres du rapport" className="mb-6 flex flex-wrap items-end gap-3 print:hidden">
         {def.filters.includes("period") && (<>
-          <label className="grid gap-1 text-xs text-muted-foreground">Du<Input type="date" name="du" defaultValue={filters.from ? isoDay(filters.from) : ""} className="h-9" /></label>
-          <label className="grid gap-1 text-xs text-muted-foreground">Au<Input type="date" name="au" defaultValue={filters.to ? isoDay(new Date(filters.to.getTime() - 86_400_000)) : ""} className="h-9" /></label>
+          <label className="grid w-[calc(50%-0.375rem)] gap-1 text-xs text-muted-foreground sm:w-auto">Du<Input type="date" name="du" defaultValue={filters.from ? isoDay(filters.from) : ""} className="h-9" /></label>
+          <label className="grid w-[calc(50%-0.375rem)] gap-1 text-xs text-muted-foreground sm:w-auto">Au<Input type="date" name="au" defaultValue={filters.to ? isoDay(new Date(filters.to.getTime() - 86_400_000)) : ""} className="h-9" /></label>
         </>)}
         {def.filters.filter((k): k is Exclude<FilterKey, "period"> => k !== "period").map((k) => {
           const name = FILTER_PARAMS[k];
@@ -88,8 +101,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         )}
         {result.chart && result.chart.data.some((d) => d.value !== 0) && <Card className="p-4 print:break-inside-avoid"><BarsChart data={result.chart.data} currency={ctx.company.currency} seriesLabel={result.chart.seriesLabel} /></Card>}
         {result.truncated && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">Résultat tronqué à 5 000 lignes : affinez les filtres (période, client…) pour obtenir le détail complet.</p>}
-        <ReportTable table={t} />
-        <p className="text-xs text-muted-foreground print:hidden">Données de l&apos;entreprise active, selon vos droits d&apos;accès. Les exports reprennent exactement ce tableau.</p>
+        <ReportTable
+          table={shown}
+          totalsLabel={pages > 1 ? "Total général" : "Total"}
+          group={tracking ? { key: "number", columns: ["number", "customer", "globalRef", "orderRef", "issueDate", "receivedDate", "period", "status"] } : undefined}
+          rowAction={tracking ? (r) => typeof r._invoiceId === "string" ? (
+            <InvoiceTrackingActions canEdit={canEditTracking} invoice={{ id: r._invoiceId, number: String(r.number ?? ""), issueDate: r.issueDate instanceof Date ? isoDay(r.issueDate) : "", customerOrderRef: String(r._ref ?? ""), receivedDate: String(r._received ?? ""), servicePeriod: String(r._period ?? "") }} />
+          ) : null : undefined}
+        />
+        <div className="print:hidden"><Pagination total={units.length} page={page} pageSize={PAGE_SIZE} defaultSize={REPORT_PAGE_SIZE} basePath={`/app/reports/${key}`} searchParams={sp} /></div>
+        <p className="text-xs text-muted-foreground print:hidden">Données de l&apos;entreprise active, selon vos droits d&apos;accès. Les exports (Excel, CSV, PDF) reprennent tout le rapport, toutes pages confondues.</p>
       </div>
     </>
   );

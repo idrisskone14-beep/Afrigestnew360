@@ -27,7 +27,7 @@ export default async function PurchasesOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         {pay && <Kpi icon={<HandCoins className="size-4" />} label="Dettes fournisseurs" value={formatMoney(pay.outstanding.toNumber(), cur)} hint={`${pay.count} facture${pay.count > 1 ? "s" : ""} ouverte${pay.count > 1 ? "s" : ""}`} href="/app/purchases/factures" />}
         {pay && <Kpi icon={<AlertTriangle className="size-4" />} label="Échu à payer" value={formatMoney(pay.overdue.toNumber(), cur)} tone={pay.overdue.gt(0) ? "danger" : undefined} href="/app/purchases/factures?statut=OVERDUE" />}
         {openOrders && <Kpi icon={<ShoppingCart className="size-4" />} label="Commandes en cours" value={String(openOrders._count)} hint={formatMoney(num(openOrders._sum.total), cur)} href="/app/purchases/commandes" />}
@@ -56,11 +56,11 @@ export default async function PurchasesOverview() {
 function Kpi({ icon, label, value, hint, href, tone }: { icon: React.ReactNode; label: string; value: string; hint?: string; href: string; tone?: "danger" | "warning" }) {
   return (
     <Link href={href}>
-      <Card className="transition-colors hover:border-brand/50">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand/50">
         <CardContent className="space-y-1 p-5">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
           <div className={`truncate text-xl font-semibold tracking-tight tabular 2xl:text-2xl ${tone === "danger" ? "text-destructive" : tone === "warning" ? "text-warning" : ""}`}>{value}</div>
-          {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </CardContent>
       </Card>
     </Link>

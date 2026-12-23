@@ -50,7 +50,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <SelectionBar />
         <Card className="overflow-hidden p-0">
           <Table>
-            <TableHeader><TableRow><TableHead className="w-10"><SelectAllBox /></TableHead><TableHead>N°</TableHead><TableHead>Client</TableHead><TableHead className="hidden sm:table-cell">Émission</TableHead><TableHead className="hidden md:table-cell">Échéance</TableHead><TableHead className="text-right">Total TTC</TableHead><TableHead className="hidden text-right lg:table-cell">Reste</TableHead><TableHead className="hidden md:table-cell">Envoi</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead className="w-10"><SelectAllBox /></TableHead><TableHead>N°</TableHead><TableHead>Client</TableHead><TableHead className="hidden sm:table-cell">Émission</TableHead><TableHead className="hidden md:table-cell">Échéance</TableHead><TableHead className="text-right">Total TTC</TableHead><TableHead className="hidden md:table-cell">Envoi</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((i) => {
                 const overdue = isOverdue(i);
@@ -59,11 +59,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <TableRow key={i.id}>
                   <TableCell><RowBox id={i.id} label={i.number ?? "brouillon"} /></TableCell>
                     <TableCell><Link href={`/app/sales/factures/${i.id}`} className="text-sm font-medium hover:text-brand">{i.number ?? "Brouillon"}</Link>{i.kind === "DEPOSIT" && <span className="ml-1.5 text-xs text-muted-foreground">acompte</span>}{i.recurringId && <span className="ml-1.5 text-xs text-muted-foreground">récurrente</span>}</TableCell>
-                    <TableCell className="text-sm">{i.customer.name}</TableCell>
+                    <TableCell className="min-w-40 whitespace-normal text-sm">{i.customer.name}</TableCell>
                     <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">{fmtDate(i.issueDate)}</TableCell>
                     <TableCell className={`hidden text-sm md:table-cell ${overdue ? "font-medium text-destructive" : "text-muted-foreground"}`}>{fmtDate(i.dueDate)}</TableCell>
-                    <TableCell className="text-right text-sm tabular">{formatMoney(num(i.total), i.currency)}</TableCell>
-                    <TableCell className="hidden text-right text-sm tabular lg:table-cell">{i.status === "DRAFT" || i.status === "CANCELLED" ? "—" : formatMoney(bal, i.currency)}</TableCell>
+                    <TableCell className="text-right text-sm tabular">
+                      {formatMoney(num(i.total), i.currency)}
+                      {i.status !== "DRAFT" && i.status !== "CANCELLED" && bal > 0 && bal < num(i.total) && <span className={`block text-xs ${overdue ? "text-destructive" : "text-muted-foreground"}`}>reste {formatMoney(bal, i.currency)}</span>}
+                    </TableCell>
                     <TableCell className="hidden md:table-cell"><SentCell at={i.sentAt} applicable={i.status !== "DRAFT" && i.status !== "CANCELLED"} /></TableCell>
                     <TableCell><Status value={overdue ? "OVERDUE" : i.status} /></TableCell>
                   </TableRow>

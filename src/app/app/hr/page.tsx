@@ -71,14 +71,14 @@ export default async function HrOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
         <Kpi icon={<Users className="size-4" />} label="Effectif en activité" value={String(active)} href="/app/hr/salaries?statut=ACTIVE" />
         <Kpi icon={<CalendarOff className="size-4" />} label="En congé aujourd'hui" value={String(onLeave.size)} href="/app/hr/conges" />
         <Kpi icon={<UserPlus className="size-4" />} label="Embauches ce mois" value={String(hired)} href="/app/hr/salaries" />
         {ctx.can("hr.leave.approve") && <Kpi icon={<ClipboardCheck className="size-4" />} label="Congés à traiter" value={String(pendingLeaves)} tone={pendingLeaves ? "warning" : undefined} href="/app/validations" />}
       </div>
       {(pendingOffs !== null || absentToday !== null || lateMonth !== null || openAccidents !== null || sickOngoing !== null || pendingOt !== null || pendingAdv !== null || visits !== null || equip !== null) && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
           {pendingOffs !== null && <Kpi icon={<Clock className="size-4" />} label="Permissions à traiter" value={String(pendingOffs)} tone={pendingOffs ? "warning" : undefined} href="/app/hr/permissions?statut=PENDING" />}
           {absentToday !== null && <Kpi icon={<UserX className="size-4" />} label="Absents aujourd'hui" value={String(absentToday)} href="/app/hr/absences?statut=APPROVED" />}
           {lateMonth !== null && <Kpi icon={<AlarmClock className="size-4" />} label="Retards du mois" value={String(lateMonth)} href="/app/hr/retards" />}
@@ -120,7 +120,7 @@ export default async function HrOverview() {
 function Kpi({ icon, label, value, href, tone }: { icon: React.ReactNode; label: string; value: string; href: string; tone?: "warning" }) {
   return (
     <Link href={href}>
-      <Card className="transition-colors hover:border-brand/50"><CardContent className="space-y-1 p-5">
+      <Card className="h-full gap-0 py-0 transition-colors hover:border-brand/50"><CardContent className="space-y-1 p-5">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">{icon}{label}</div>
         <div className={`text-2xl font-semibold tracking-tight tabular ${tone === "warning" ? "text-warning" : ""}`}>{value}</div>
       </CardContent></Card>
