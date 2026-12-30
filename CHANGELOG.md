@@ -2,6 +2,14 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Suivi des factures : modification complète depuis le rapport (2026-12)
+- Le crayon du rapport « Suivi des factures clients » ouvre une fenêtre **« Modifier la facture »** : n° de BC global (nouveau sur la facture), n° de BC client, date de réception, période facturée, et **les lignes** (désignation, unité, quantité commandée, quantité livrée, prix unitaire).
+- **Factures reprises du registre FNE** (une seule ligne « Facture FNE n° … ») : le détail réel se saisit ligne par ligne, avec ajout et retrait de lignes. Le total HT des lignes doit rester celui de la facture certifiée : l'écart est affiché en direct et bloque l'enregistrement. La TVA et le TTC ne changent pas.
+- Factures émises depuis Global Gest : désignations, unités et références se corrigent ; quantités et prix restent figés (ils sont comptabilisés : un avoir s'impose).
+- Le client, le numéro, la date d'émission et les montants certifiés ne se modifient jamais. Chaque modification est tracée dans le journal d'audit.
+- Le rapport affiche la quantité commandée et le restant des lignes sans commande reliée. Le n° de BC global est repris de la commande à la facturation.
+- Migration `invoice_tracking_details` (BC global sur la facture, quantité commandée sur les lignes).
+
 ## Lisibilité et suivi des factures (2026-12)
 - **Suivi des factures clients** (Rapports) :
   - **affichage par pages**, 50 factures par page par défaut (10 à 100 au choix). Les lignes d'une même facture restent sur la même page. Les indicateurs, la ligne « Total général » et les exports Excel, CSV et PDF portent toujours sur tout le rapport ;

@@ -429,7 +429,14 @@ describe("suivi des factures clients (par bon de commande du client)", () => {
     // modification du suivi depuis le rapport, même sur une facture émise et payée : BC, réception, période (rien d'autre)
     const { invoiceTrackingSchema } = await import("@/modules/sales/schemas");
     const row1 = (await report({ client: sibm.id })).table.rows[0]!;
-    expect(row1).toMatchObject({ _invoiceId: i1.id, _ref: "BCF2025-07-0249", _received: "2025-11-14", _period: "2025-07" });
+    expect(row1).toMatchObject({ _invoiceId: i1.id });
+    const t1 = await invoices.getInvoiceTracking(s.ctx, i1.id);
+    expect(t1).toMatchObject({ customerOrderRef: "BCF2025-07-0249", customerGlobalRef: "MC-2025-01", receivedDate: "2025-11-14", servicePeriod: "2025-07", amountsEditable: false });
+    expect(t1.lines[0]).toMatchObject({ orderedQty: 500, quantity: 28.06, fromOrder: true });
+    // facture émise depuis Global Gest : désignation corrigeable, quantités et prix figés
+    await invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, customerOrderRef: "BCF2025-07-0249", receivedDate: "2025-11-14", servicePeriod: "2025-07", lines: [{ id: t1.lines[0]!.id, description: "Gravier 5/15 (YAKRO-PK23)", unit: "t", quantity: 28.06, unitPrice: 12500 }] }));
+    expect((await invoices.getInvoice(s.ctx, i1.id)).lines[0]!.description).toBe("Gravier 5/15 (YAKRO-PK23)");
+    await expect(invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, lines: [{ id: t1.lines[0]!.id, description: "x", unit: "t", quantity: 30, unitPrice: 12500 }] }))).rejects.toMatchObject({ code: "BUSINESS_RULE" });
     expect((await report({ client: sibm.id })).table.columns.some((c) => c.key.startsWith("_"))).toBe(false); // jamais dans les exports
     await invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, customerOrderRef: " BCF2025-07-0250 ", receivedDate: "2025-11-20", servicePeriod: "2025-08" }));
     const after = await invoices.getInvoice(s.ctx, i1.id);
@@ -437,12 +444,30 @@ describe("suivi des factures clients (par bon de commande du client)", () => {
     expect(after.receivedDate!.toISOString().slice(0, 10)).toBe("2025-11-20");
     expect(Number(after.total)).toBe(413885);
     expect((await report({ client: sibm.id })).table.rows[0]).toMatchObject({ orderRef: "BCF2025-07-0250", period: "août 2025" });
-    expect(await platformDb.auditLog.count({ where: { companyId: s.company.id, action: "invoice.tracking.update", resourceId: i1.id } })).toBe(1);
+    expect(await platformDb.auditLog.count({ where: { companyId: s.company.id, action: "invoice.tracking.update", resourceId: i1.id } })).toBe(2);
     // réception avant l'émission refusée ; champs vidés acceptés ; période invalide refusée par le schéma
     await expect(invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, receivedDate: "2025-10-30" }))).rejects.toMatchObject({ code: "BUSINESS_RULE" });
     expect(invoiceTrackingSchema.safeParse({ id: i1.id, servicePeriod: "2025-13" }).success).toBe(false);
     await invoices.updateInvoiceTracking(s.ctx, invoiceTrackingSchema.parse({ id: i1.id, customerOrderRef: "", receivedDate: "", servicePeriod: "" }));
     expect(await invoices.getInvoice(s.ctx, i1.id)).toMatchObject({ customerOrderRef: null, receivedDate: null, servicePeriod: null });
+
+    // facture reprise du registre FNE (une seule ligne de total) : le détail réel se saisit, à total HT inchangé
+    const fneId = crypto.randomUUID();
+    await platformDb.invoice.create({ data: {
+      id: fneId, companyId: s.company.id, number: "1507399G25000000001", customerId: sibm.id, status: "ISSUED", issueDate: new Date("2025-11-25T12:00:00Z"), currency: "XOF",
+      subtotal: "1600750", discountTotal: "0", taxTotal: "288135", total: "1888885", issuedAt: new Date("2025-11-25T12:00:00Z"), createdById: s.owner.id, fneStatus: "CERTIFIED", importSource: "fne_export",
+      lines: { create: [{ companyId: s.company.id, position: 0, description: "Facture FNE n° 1507399G25000000001", unit: "forfait", quantity: "1", unitPrice: "1600750", taxRate: "18", netAmount: "1600750", taxAmount: "288135", total: "1888885" }] },
+    } });
+    expect(await invoices.getInvoiceTracking(s.ctx, fneId)).toMatchObject({ amountsEditable: true, lockedReason: null, net: 1600750 });
+    const detail = (lines: { quantity: number; unitPrice: number }[]) => invoiceTrackingSchema.parse({ id: fneId, customerGlobalRef: "MC-2025-01", customerOrderRef: "BCF2025-11-0310", lines: lines.map((l, i) => ({ description: `Ligne ${i + 1}`, unit: "t", orderedQty: 500, ...l })) });
+    await expect(invoices.updateInvoiceTracking(s.ctx, detail([{ quantity: 28.06, unitPrice: 12500 }]))).rejects.toMatchObject({ code: "BUSINESS_RULE" }); // total HT différent
+    await invoices.updateInvoiceTracking(s.ctx, detail([{ quantity: 28.06, unitPrice: 12500 }, { quantity: 100, unitPrice: 12500 }]));
+    const fne = await invoices.getInvoice(s.ctx, fneId);
+    expect(fne.lines.map((l) => [l.description, Number(l.quantity), Number(l.netAmount)])).toEqual([["Ligne 1", 28.06, 350750], ["Ligne 2", 100, 1250000]]);
+    expect(fne.lines.reduce((a, l) => a + Number(l.taxAmount), 0)).toBe(288135); // TVA certifiée intacte
+    expect([Number(fne.subtotal), Number(fne.taxTotal), Number(fne.total)]).toEqual([1600750, 288135, 1888885]);
+    const fneRows = (await report({ client: sibm.id })).table.rows.filter((x) => x.number === "1507399G25000000001");
+    expect(fneRows.map((x) => [x.globalRef, x.orderRef, x.ordered, x.delivered, x.remaining])).toEqual([["MC-2025-01", "BCF2025-11-0310", 500, 28.06, 471.94], ["MC-2025-01", "BCF2025-11-0310", 500, 100, 400]]);
 
     // isolation : une autre entreprise ne voit rien, même en passant l'identifiant du client
     const B = await setup();

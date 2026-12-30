@@ -284,6 +284,8 @@ model Invoice {
   // suivi des factures clients : n° du bon de commande du client (repris de la commande ou saisi), date de réception
   // de la facture par le client (dépôt) et période facturée (mois des livraisons, AAAA-MM)
   customerOrderRef String?
+  // n° du bon de commande global (marché) du client, quand la facture ne vient pas d'une commande qui le porte
+  customerGlobalRef String?
   receivedDate     DateTime?
   servicePeriod    String?
   currency         String
@@ -352,6 +354,8 @@ model InvoiceLine {
   description String
   unit        String  @default("unité")
   quantity    Decimal @db.Decimal(18, 3)
+  // quantité commandée par le client, quand la ligne n'est pas reliée à une ligne de commande (suivi des factures)
+  orderedQty  Decimal? @db.Decimal(18, 3)
   unitPrice   Decimal @db.Decimal(18, 2)
   discountPct Decimal @default(0) @db.Decimal(5, 2)
   taxId       String? @db.Uuid

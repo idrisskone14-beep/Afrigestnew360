@@ -106,7 +106,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           totalsLabel={pages > 1 ? "Total général" : "Total"}
           group={tracking ? { key: "number", columns: ["number", "customer", "globalRef", "orderRef", "issueDate", "receivedDate", "period", "status"] } : undefined}
           rowAction={tracking ? (r) => typeof r._invoiceId === "string" ? (
-            <InvoiceTrackingActions canEdit={canEditTracking} invoice={{ id: r._invoiceId, number: String(r.number ?? ""), issueDate: r.issueDate instanceof Date ? isoDay(r.issueDate) : "", customerOrderRef: String(r._ref ?? ""), receivedDate: String(r._received ?? ""), servicePeriod: String(r._period ?? "") }} />
+            <InvoiceTrackingActions canEdit={canEditTracking} invoiceId={r._invoiceId} number={String(r.number ?? "")} />
           ) : null : undefined}
         />
         <div className="print:hidden"><Pagination total={units.length} page={page} pageSize={PAGE_SIZE} defaultSize={REPORT_PAGE_SIZE} basePath={`/app/reports/${key}`} searchParams={sp} /></div>
