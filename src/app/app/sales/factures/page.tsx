@@ -18,6 +18,7 @@ import { PAGE_SIZE, dateRangeParam, enumParam, parseListParams, type SearchParam
 import { formatMoney } from "@/lib/reference-data";
 import { invoiceBalance, isOverdue, listInvoices } from "@/modules/sales/invoices";
 import { SentCell } from "@/modules/sales/ui/dispatch-history";
+import { MarkPaidButton } from "@/modules/sales/ui/mark-paid-dialog";
 import { invoiceKpis } from "@/modules/sales/kpis";
 import { ImportButton } from "@/modules/data/ui/import-button";
 import { REPORT_BY_KEY } from "@/modules/reports/catalog";
@@ -37,6 +38,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const listPeriod = status === "OVERDUE" && !dateRangeParam(sp, "emission").gte && !dateRangeParam(sp, "emission").lt ? undefined : period;
   const { rows, total } = await listInvoices(ctx, { q: lp.q, status, period: listPeriod, due, skip: lp.skip, take: lp.take });
   const kpis = await invoiceKpis(ctx, period);
+  const canPay = ctx.can("finance.payment.create");
+  const accounts = canPay && ctx.hasModule("finance") && ctx.can("finance.account.read")
+    ? await ctx.db.financeAccount.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, name: true }, orderBy: [{ type: "asc" }, { name: "asc" }] })
+    : [];
   return (
     <ListScope filename="factures">
       <KpiCards items={kpis} />
@@ -47,7 +52,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       </ListToolbar>
       {rows.length === 0 ? <EmptyState icon={<Receipt className="size-8" />} title="Aucune facture" description="Facturez une commande, convertissez un devis ou saisissez une facture." /> : (
         <>
-        <SelectionBar />
+        <SelectionBar>{canPay && <MarkPaidButton currency={ctx.company.currency} willValidate={ctx.can("finance.payment.validate")} accounts={accounts} />}</SelectionBar>
         <Card className="overflow-hidden p-0">
           <Table>
             <TableHeader><TableRow><TableHead className="w-10"><SelectAllBox /></TableHead><TableHead>N°</TableHead><TableHead>Client</TableHead><TableHead className="hidden sm:table-cell">Émission</TableHead><TableHead className="hidden md:table-cell">Échéance</TableHead><TableHead className="text-right">Total TTC</TableHead><TableHead className="hidden md:table-cell">Envoi</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>

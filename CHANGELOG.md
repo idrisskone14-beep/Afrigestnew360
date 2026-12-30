@@ -2,6 +2,19 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Factures : « Marquer comme payées » en un clic (2026-12)
+- Nouvelle action groupée **« Marquer comme payées »**, disponible dans la barre de sélection :
+  - de la liste des factures (Ventes › Factures) ;
+  - du rapport « Suivi des factures clients ». Des cases à cocher sont ajoutées devant chaque facture non soldée, et une case en tête sélectionne toute la page.
+- Pour chaque facture cochée, un paiement de **tout le reste à payer** est enregistré à la date, au mode, à la référence et sur le compte indiqués. Chaque facture reçoit son propre reçu, et le paiement passe en trésorerie et en validation comme un paiement saisi à la main.
+- Utile pour les factures reprises du registre FNE, réglées depuis longtemps mais restées « En attente de paiement ».
+- Contrôles :
+  - les factures déjà payées, annulées ou en brouillon sont ignorées et listées ;
+  - un paiement déjà en attente de validation est déduit, pour ne jamais payer deux fois ;
+  - relancer l'action sur des factures déjà soldées ne fait rien ;
+  - 200 factures au plus par opération.
+- Chaque paiement et l'opération groupée sont tracés dans le journal d'audit.
+
 ## Suivi des factures : visibilité sur les paiements (2026-12)
 - Nouvelle colonne **« Paiement »** juste après le n° de facture, visible sans faire défiler :
   - statut en couleur : Payée, Payée en partie, Échue avec le nombre de jours de retard, En attente ;

@@ -76,13 +76,21 @@ export function ExportButton() {
 }
 
 /** Barre affichée quand des lignes sont cochées. */
-export function SelectionBar() {
+/** Lignes cochées de la liste englobante (actions groupées placées dans la barre de sélection). */
+export function useSelection() {
+  const scope = useScope();
+  return { ids: scope ? [...scope.selected] : [], clear: scope?.clear ?? (() => undefined) };
+}
+
+/** Barre affichée dès qu'une ligne est cochée ; `children` = actions groupées propres à la liste (ex. « Marquer comme payées »). */
+export function SelectionBar({ children }: { children?: React.ReactNode }) {
   const scope = useScope();
   if (!scope || scope.selected.size === 0) return null;
   const n = scope.selected.size;
   return (
     <div role="status" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border bg-accent px-4 py-2 text-sm text-accent-foreground">
       <span className="font-semibold">{n} ligne{n > 1 ? "s" : ""} sélectionnée{n > 1 ? "s" : ""}</span>
+      {children}
       <Button type="button" size="sm" variant="outline" className="bg-card" onClick={() => scope.exportCsv(true)}><Download className="size-4" /> Exporter la sélection</Button>
       <Button type="button" size="sm" variant="ghost" onClick={scope.clear}><X className="size-4" /> Désélectionner</Button>
     </div>

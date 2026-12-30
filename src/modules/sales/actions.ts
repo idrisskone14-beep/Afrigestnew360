@@ -15,7 +15,7 @@ import * as pay from "./payments";
 import * as qt from "./quotes";
 import {
   creditNoteSchema, deliverySchema, idSchema, invoiceSchema, issueInvoiceSchema, groupedPaymentSchema, openingBalanceSchema, orderSchema, paymentSchema, quoteSchema, quoteStatusSchema, reminderSchema,
-  invoiceTrackingSchema, sendDocumentSchema, shareLinkSchema, updateInvoiceSchema, updateOrderSchema, updateQuoteSchema,
+  invoiceTrackingSchema, markPaidSchema, sendDocumentSchema, shareLinkSchema, updateInvoiceSchema, updateOrderSchema, updateQuoteSchema,
 } from "./schemas";
 import { z } from "zod";
 
@@ -79,6 +79,7 @@ export const issueCreditNoteAction = defineTenantAction({ input: idSchema, modul
 export const deleteCreditNoteAction = defineTenantAction({ input: idSchema, module: M, permission: "finance.credit_note.update", handler: async ({ ctx, input }) => { await inv.deleteCreditNote(ctx, input.id); bust(); } });
 
 // Paiements
+export const markInvoicesPaidAction = defineTenantAction({ input: markPaidSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { const r = await pay.markInvoicesPaid(ctx, input); bust(); revalidatePath("/app/reports", "layout"); return r; } });
 export const recordPaymentAction = defineTenantAction({ input: paymentSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { const p = await pay.recordPayment(ctx, input); bust(); return { id: p.id, status: p.status }; } });
 export const recordGroupedPaymentAction = defineTenantAction({ input: groupedPaymentSchema, module: M, permission: "finance.payment.create", handler: async ({ ctx, input }) => { const r = await pay.recordGroupedPayment(ctx, input); bust(); return r; } });
 export const createOpeningBalanceAction = defineTenantAction({ input: openingBalanceSchema, module: M, permission: "finance.invoice.create", handler: async ({ ctx, input }) => { const inv = await createCustomerOpeningBalance(ctx, input); bust(); return { id: inv.id, number: inv.number }; } });

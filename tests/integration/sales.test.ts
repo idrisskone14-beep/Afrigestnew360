@@ -488,6 +488,40 @@ describe("suivi des factures clients (par bon de commande du client)", () => {
   });
 });
 
+describe("marquer comme payées (traitement groupé)", () => {
+  it("solde le reste de chaque facture, ignore les factures non soldables, n'affecte pas une autre entreprise", async () => {
+    const s = await setup();
+    const { markPaidSchema } = await import("@/modules/sales/schemas");
+    const issue = async () => invoices.issueInvoice(s.ctx, { id: (await quotes.convertQuoteToInvoice(s.ctx, (await newQuote(s, [s.line()])).id)).id, installments: 1, allowOverLimit: false });
+    const a = await issue(), b = await issue(), c = await issue();
+    await payments.recordPayment(s.ctx, { invoiceId: b.id, amount: 10000, method: "CASH", date: today() } as never);
+    await payments.recordPayment(s.ctx, { invoiceId: c.id, amount: Number((await invoices.getInvoice(s.ctx, c.id)).total), method: "CASH", date: today() } as never);
+    const draft = await quotes.convertQuoteToInvoice(s.ctx, (await newQuote(s, [s.line()])).id);
+
+    const r = await payments.markInvoicesPaid(s.ctx, markPaidSchema.parse({ ids: [a.id, b.id, c.id, draft.id], method: "BANK_TRANSFER", date: "2026-12-15", reference: "RELEVE-12" }));
+    expect(r).toMatchObject({ paid: 2, pending: false });
+    expect(r.skipped.map((x) => x.reason).sort()).toEqual(["brouillon", "déjà payée"]);
+    for (const id of [a.id, b.id]) {
+      const inv = await invoices.getInvoice(s.ctx, id);
+      expect(inv.status).toBe("PAID");
+      expect(Number(inv.amountPaid)).toBe(Number(inv.total));
+      expect(inv.payments.at(-1)).toMatchObject({ method: "BANK_TRANSFER", reference: "RELEVE-12", status: "VALIDATED" });
+    }
+    const totalOf = async (id: string) => Number((await invoices.getInvoice(s.ctx, id)).total);
+    expect(r.amount).toBe((await totalOf(a.id)) + (await totalOf(b.id)) - 10000);
+    // relancer ne paie pas deux fois
+    expect((await payments.markInvoicesPaid(s.ctx, markPaidSchema.parse({ ids: [a.id], method: "CASH", date: today() }))).paid).toBe(0);
+    expect(markPaidSchema.safeParse({ ids: [], method: "CASH", date: today() }).success).toBe(false);
+
+    // une autre entreprise ne peut rien solder chez A
+    const B = await setup();
+    const d2 = await issue();
+    const rb = await payments.markInvoicesPaid(B.ctx, markPaidSchema.parse({ ids: [d2.id], method: "CASH", date: today() }));
+    expect(rb.paid).toBe(0);
+    expect((await invoices.getInvoice(s.ctx, d2.id)).status).toBe("ISSUED");
+  });
+});
+
 describe("ISOLATION des ventes", () => {
   it("aucun accès, paiement, avoir ou conversion sur les documents d'une autre entreprise", async () => {
     const A = await setup();
