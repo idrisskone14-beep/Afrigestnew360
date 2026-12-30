@@ -271,7 +271,8 @@ async function trackingState(ctx: Ctx, id: string) {
     where: { id },
     select: {
       id: true, number: true, status: true, issueDate: true, currency: true, importSource: true, customerOrderRef: true, customerGlobalRef: true, receivedDate: true, servicePeriod: true,
-      subtotal: true, discountTotal: true, taxTotal: true, total: true, customer: { select: { name: true } }, order: { select: { customerRef: true, customerGlobalRef: true } },
+      subtotal: true, discountTotal: true, taxTotal: true, total: true, amountPaid: true, creditedAmount: true, dueDate: true, customer: { select: { name: true } },
+      payments: { where: { status: { not: "CANCELLED" } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], select: { id: true, number: true, date: true, amount: true, method: true, reference: true, status: true } }, order: { select: { customerRef: true, customerGlobalRef: true } },
       lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, productId: true, description: true, unit: true, quantity: true, orderedQty: true, unitPrice: true, discountPct: true, taxRate: true, netAmount: true } },
     },
   });
@@ -299,6 +300,9 @@ export async function getInvoiceTracking(ctx: Ctx, id: string) {
     receivedDate: day(inv.receivedDate), servicePeriod: inv.servicePeriod ?? "",
     net: d(inv.subtotal).minus(inv.discountTotal).toNumber(), taxTotal: d(inv.taxTotal).toNumber(), total: d(inv.total).toNumber(),
     amountsEditable: lockedReason === null, lockedReason,
+    dueDate: day(inv.dueDate), paid: d(inv.amountPaid).toNumber(), credited: d(inv.creditedAmount).toNumber(),
+    balance: d(inv.total).minus(inv.amountPaid).minus(inv.creditedAmount).toNumber(),
+    payments: inv.payments.map((p) => ({ id: p.id, number: p.number, date: day(p.date), amount: d(p.amount).toNumber(), method: p.method, reference: p.reference ?? "", status: p.status })),
     lines: inv.lines.map((l) => ({
       id: l.id, description: l.description, unit: l.unit, quantity: d(l.quantity).toNumber(), unitPrice: d(l.unitPrice).toNumber(), netAmount: d(l.netAmount).toNumber(),
       // quantité commandée : celle de la ligne de commande quand la facture en vient (non modifiable ici), sinon celle saisie

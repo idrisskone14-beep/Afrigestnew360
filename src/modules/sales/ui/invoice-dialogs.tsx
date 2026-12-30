@@ -65,7 +65,7 @@ export function IssueInvoiceDialog({ invoiceId, total, currency, canOverride, cr
   );
 }
 
-export function PaymentDialog({ invoiceId, balance, currency, willValidate, accounts, primary = true }: { invoiceId: string; balance: number; currency: string; willValidate: boolean; accounts?: { id: string; name: string }[]; /** Bouton principal de la page (vert) ou secondaire. */ primary?: boolean }) {
+export function PaymentDialog({ invoiceId, balance, currency, willValidate, accounts, primary = true, compact, label }: { invoiceId: string; balance: number; currency: string; willValidate: boolean; accounts?: { id: string; name: string }[]; /** Bouton principal de la page (vert) ou secondaire. */ primary?: boolean; /** Petite icône (lignes de tableau). */ compact?: boolean; /** Libellé du document dans le titre (ex. n° de facture). */ label?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -82,9 +82,13 @@ export function PaymentDialog({ invoiceId, balance, currency, willValidate, acco
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setError(null); setF((s) => ({ ...s, amount: String(balance) })); } }}>
-      <DialogTrigger asChild><Button variant={primary ? "default" : "outline"}><CircleDollarSign className="size-4" /> Enregistrer un paiement</Button></DialogTrigger>
+      <DialogTrigger asChild>
+        {compact
+          ? <Button variant="ghost" size="icon-sm" aria-label={`Encaisser${label ? ` la facture ${label}` : ""}`} title="Encaisser"><CircleDollarSign className="size-4 text-primary" /></Button>
+          : <Button variant={primary ? "default" : "outline"}><CircleDollarSign className="size-4" /> Enregistrer un paiement</Button>}
+      </DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>Enregistrer un paiement</DialogTitle><DialogDescription>Reste à payer : {formatMoney(balance, currency)}. {willValidate ? "Le paiement est validé immédiatement." : "Le paiement devra être validé par un responsable avant de réduire le solde."}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Enregistrer un paiement{label ? ` — ${label}` : ""}</DialogTitle><DialogDescription>Reste à payer : {formatMoney(balance, currency)}. {willValidate ? "Le paiement est validé immédiatement." : "Le paiement devra être validé par un responsable avant de réduire le solde."}</DialogDescription></DialogHeader>
         <div className="grid gap-4">
           <FormAlert message={error} />
           <div className="grid gap-4 sm:grid-cols-2">

@@ -241,6 +241,7 @@ const receivables: ReportDef = {
 // ═══ Suivi des factures clients (par bon de commande du client) ═
 
 const INVOICE_STATUS: Record<string, string> = { ISSUED: "En attente de paiement", PARTIALLY_PAID: "Payée en partie", PAID: "Payée" };
+const PAYMENT_METHOD: Record<string, string> = { CASH: "Espèces", BANK_TRANSFER: "Virement", CHEQUE: "Chèque", MOBILE_MONEY: "Mobile money", CARD: "Carte", OTHER: "Autre" };
 
 /**
  * Registre des factures clients émises, une ligne par ligne de facture, rattachée au bon de commande du client :
@@ -250,17 +251,20 @@ const INVOICE_STATUS: Record<string, string> = { ISSUED: "En attente de paiement
  */
 const invoiceTracking: ReportDef = {
   key: "suivi-factures-clients", title: "Suivi des factures clients",
-  description: "Factures émises ligne à ligne avec le bon de commande du client : quantités commandées, livrées et restantes, montants HT, TVA, TTC, paiement et solde.",
+  description: "Factures émises ligne à ligne avec le bon de commande du client : quantités commandées, livrées et restantes, montants HT, TVA, TTC, échéance, paiements reçus (dates, modes, références), retard et solde.",
   group: "Ventes et clients", module: "sales", permission: "finance.invoice.read", defaultPeriod: "none", filters: ["period", "customer", "project", "branch"],
-  option: { key: "view", label: "Factures", choices: [{ value: "toutes", label: "Toutes les factures" }, { value: "non-soldees", label: "Non soldées" }] },
+  option: { key: "view", label: "Factures", choices: [{ value: "toutes", label: "Toutes les factures" }, { value: "non-soldees", label: "Non soldées" }, { value: "echues", label: "Échues (en retard)" }, { value: "soldees", label: "Soldées" }] },
   async run(ctx, f) {
     const open = ["ISSUED", "PARTIALLY_PAID"] as const;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const statuses = f.view === "non-soldees" || f.view === "echues" ? [...open] : f.view === "soldees" ? ["PAID" as const] : [...open, "PAID" as const];
     const list = await ctx.db.invoice.findMany({
-      where: { status: { in: f.view === "non-soldees" ? [...open] : [...open, "PAID"] }, issueDate: dateRange(f), customerId: f.customerId, projectId: f.projectId, branchId: f.branchId },
+      where: { status: { in: statuses }, ...(f.view === "echues" ? { dueDate: { lt: today } } : {}), issueDate: dateRange(f), customerId: f.customerId, projectId: f.projectId, branchId: f.branchId },
       orderBy: [{ issueDate: "asc" }, { number: "asc" }], take: REPORT_MAX_ROWS + 1,
       select: {
         id: true, number: true, customerOrderRef: true, customerGlobalRef: true, issueDate: true, receivedDate: true, servicePeriod: true, dueDate: true, status: true, total: true, amountPaid: true, creditedAmount: true,
         customer: { select: { name: true } }, order: { select: { customerRef: true, customerGlobalRef: true } },
+        payments: { where: { status: { not: "CANCELLED" } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], select: { date: true, amount: true, method: true, reference: true, status: true } },
         lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, description: true, unit: true, quantity: true, orderedQty: true, unitPrice: true, netAmount: true, taxAmount: true, total: true } },
       },
     });
@@ -279,11 +283,16 @@ const invoiceTracking: ReportDef = {
     const running = new Map<string, Decimal>(), cumul = new Map<string, Decimal>();
     for (const l of invoiced) { const c = (running.get(l.orderLineId!) ?? d(0)).plus(l.quantity); running.set(l.orderLineId!, c); cumul.set(l.id, c); }
 
-    const today = new Date(); today.setHours(0, 0, 0, 0);
     const balanceOf = (i: (typeof invoices)[number]) => d(i.total).minus(i.amountPaid).minus(i.creditedAmount);
     const rows: ExportTable["rows"] = [];
     for (const inv of invoices) {
       const overdue = inv.status !== "PAID" && inv.dueDate !== null && inv.dueDate < today && balanceOf(inv).gt(0);
+      // paiements : date du dernier, modes et références (« à valider » pour ceux en attente)
+      const pays = inv.payments;
+      const methods = [...new Set(pays.map((p) => PAYMENT_METHOD[p.method] ?? p.method))].join(", ");
+      const refs = pays.map((p) => `${p.reference ?? ""}${p.status === "PENDING" ? " (à valider)" : ""}`.trim()).filter(Boolean).join(", ");
+      const pending = pays.filter((p) => p.status === "PENDING").reduce((acc, p) => acc.plus(p.amount), d(0));
+      const lateDays = overdue ? Math.floor((today.getTime() - inv.dueDate!.getTime()) / 86_400_000) : null;
       inv.lines.forEach((l, i) => {
         const o = l.orderLineId ? ol.get(l.orderLineId) : undefined;
         rows.push({
@@ -294,16 +303,20 @@ const invoiceTracking: ReportDef = {
           remaining: o ? d(o.quantity).minus(cumul.get(l.id) ?? l.quantity).toNumber() : l.orderedQty !== null ? d(l.orderedQty).minus(l.quantity).toNumber() : null,
           unit: l.unit, unitPrice: num(l.unitPrice), ht: num(l.netAmount), tva: num(l.taxAmount), ttc: num(l.total),
           status: overdue ? "Échue" : INVOICE_STATUS[inv.status] ?? inv.status,
+          dueDate: i === 0 ? inv.dueDate : null, lastPayment: i === 0 ? pays.at(-1)?.date ?? null : null, payCount: i === 0 && pays.length ? pays.length : null,
+          payMethod: i === 0 ? methods : "", payRef: i === 0 ? refs : "", pending: i === 0 && pending.gt(0) ? num(pending) : null, lateDays: i === 0 ? lateDays : null,
           paid: i === 0 ? num(inv.amountPaid) : null, credited: i === 0 ? num(inv.creditedAmount) : null, balance: i === 0 ? num(balanceOf(inv)) : null,
           // champs techniques (hors colonnes, donc hors exports) : modification du suivi depuis l'écran du rapport
-          ...(i === 0 ? { _invoiceId: inv.id } : {}),
+          ...(i === 0 ? { _invoiceId: inv.id, _balance: num(balanceOf(inv)), _open: inv.status !== "PAID" } : {}),
         });
       });
     }
     if (rows.length > REPORT_MAX_ROWS) { rows.length = REPORT_MAX_ROWS; truncated = true; }
 
     const all = (k: "netAmount" | "taxAmount") => num(sum(invoices.flatMap((i) => i.lines.map((l) => d(l[k])))));
-    const tot = { ht: all("netAmount"), tva: all("taxAmount"), ttc: num(sum(invoices.map((i) => d(i.total)))), paid: num(sum(invoices.map((i) => d(i.amountPaid)))), credited: num(sum(invoices.map((i) => d(i.creditedAmount)))), balance: num(sum(invoices.map(balanceOf))) };
+    const tot = { ht: all("netAmount"), tva: all("taxAmount"), ttc: num(sum(invoices.map((i) => d(i.total)))), paid: num(sum(invoices.map((i) => d(i.amountPaid)))), credited: num(sum(invoices.map((i) => d(i.creditedAmount)))), balance: num(sum(invoices.map(balanceOf))),
+      pending: num(sum(invoices.flatMap((i) => i.payments.filter((p) => p.status === "PENDING").map((p) => d(p.amount))))),
+      overdue: num(sum(invoices.filter((i) => i.status !== "PAID" && i.dueDate !== null && i.dueDate < today).map(balanceOf).filter((b) => b.gt(0)))) };
     const customer = f.customerId ? await ctx.db.customer.findFirst({ where: { id: f.customerId }, select: { name: true, taxId: true } }) : null;
     const columns: ExportTable["columns"] = [
       { key: "number", label: "N° facture", width: 14, nowrap: true }, ...(customer ? [] : [{ key: "customer", label: "Client", width: 18 }]),
@@ -312,12 +325,15 @@ const invoiceTracking: ReportDef = {
       { key: "period", label: "Période", width: 10, nowrap: true }, { key: "description", label: "Désignation", width: 32 },
       { key: "ordered", label: "Qté cmdée", type: "number", width: 10 }, { key: "delivered", label: "Qté livrée", type: "number", width: 10 }, { key: "remaining", label: "Qté restante", type: "number", width: 10 },
       { key: "unit", label: "U", width: 6 }, { key: "unitPrice", label: "PU", type: "money" }, { key: "ht", label: "MT HT", type: "money" }, { key: "tva", label: "MT TVA", type: "money" }, { key: "ttc", label: "MT TTC", type: "money" },
-      { key: "status", label: "Statut", width: 20 }, { key: "paid", label: "Paiement", type: "money" }, ...(tot.credited > 0 ? [{ key: "credited", label: "Avoirs", type: "money" as const }] : []), { key: "balance", label: "Solde", type: "money" },
+      { key: "status", label: "Statut", width: 20 }, { key: "dueDate", label: "Échéance", type: "date", width: 11 }, { key: "lateDays", label: "Retard (j)", type: "number", width: 9 },
+      { key: "paid", label: "Encaissé", type: "money" }, ...(tot.pending > 0 ? [{ key: "pending", label: "À valider", type: "money" as const }] : []),
+      { key: "lastPayment", label: "Dernier paiement", type: "date", width: 11 }, { key: "payCount", label: "Nb paiements", type: "number", width: 8 },
+      { key: "payMethod", label: "Mode", width: 14, nowrap: true }, { key: "payRef", label: "Réf. paiement", width: 18 }, ...(tot.credited > 0 ? [{ key: "credited", label: "Avoirs", type: "money" as const }] : []), { key: "balance", label: "Solde", type: "money" },
     ];
     const title = customer ? `Factures ${customer.name}${customer.taxId ? ` / NCC : ${customer.taxId}` : ""}` : "Suivi des factures clients";
     return {
-      table: table(ctx, title, columns, rows, { ht: tot.ht, tva: tot.tva, ttc: tot.ttc, paid: tot.paid, ...(tot.credited > 0 ? { credited: tot.credited } : {}), balance: tot.balance }), truncated,
-      summary: [{ label: "Factures", value: String(invoices.length) }, { label: "Total TTC", value: money(ctx, tot.ttc) }, { label: "Déjà encaissé", value: money(ctx, tot.paid) }, { label: "Solde à encaisser", value: money(ctx, tot.balance) }],
+      table: table(ctx, title, columns, rows, { ht: tot.ht, tva: tot.tva, ttc: tot.ttc, paid: tot.paid, ...(tot.pending > 0 ? { pending: tot.pending } : {}), ...(tot.credited > 0 ? { credited: tot.credited } : {}), balance: tot.balance }), truncated,
+      summary: [{ label: "Factures", value: String(invoices.length) }, { label: "Total TTC", value: money(ctx, tot.ttc) }, { label: "Déjà encaissé", value: money(ctx, tot.paid) }, { label: "Solde à encaisser", value: money(ctx, tot.balance) }, { label: "Dont échu (en retard)", value: money(ctx, tot.overdue) }, ...(tot.pending > 0 ? [{ label: "Paiements à valider", value: money(ctx, tot.pending) }] : [])],
     };
   },
 };

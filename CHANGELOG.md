@@ -2,6 +2,17 @@
 
 Format : une entrée par phase livrée, des changements les plus récents aux plus anciens. Détail technique : `docs/ARCHITECTURE.md`.
 
+## Suivi des factures : visibilité sur les paiements (2026-12)
+- Nouvelle colonne **« Paiement »** juste après le n° de facture, visible sans faire défiler :
+  - statut en couleur : Payée, Payée en partie, Échue avec le nombre de jours de retard, En attente ;
+  - reste à payer, ou date du paiement pour une facture soldée ;
+  - paiements en attente de validation.
+- Nouvelles colonnes, aussi présentes dans les exports Excel, CSV et PDF : échéance, retard (jours), encaissé, à valider, dernier paiement, nombre de paiements, mode(s) et références de paiement.
+- Indicateurs : **« Dont échu (en retard) »** et, s'il y en a, « Paiements à valider ».
+- Filtre « Factures » : en plus de Toutes et Non soldées, **Échues (en retard)** et **Soldées**.
+- Bouton **« Encaisser »** sur chaque facture non soldée : enregistre un paiement (montant, date, mode, référence, compte) sans quitter le rapport.
+- La fenêtre « Modifier la facture » affiche l'historique des paiements : date, mode, référence, n° de reçu, montant, « à valider ».
+
 ## Suivi des factures : modification complète depuis le rapport (2026-12)
 - Le crayon du rapport « Suivi des factures clients » ouvre une fenêtre **« Modifier la facture »** : n° de BC global (nouveau sur la facture), n° de BC client, date de réception, période facturée, et **les lignes** (désignation, unité, quantité commandée, quantité livrée, prix unitaire).
 - **Factures reprises du registre FNE** (une seule ligne « Facture FNE n° … ») : le détail réel se saisit ligne par ligne, avec ajout et retrait de lignes. Le total HT des lignes doit rester celui de la facture certifiée : l'écart est affiché en direct et bloque l'enregistrement. La TVA et le TTC ne changent pas.
