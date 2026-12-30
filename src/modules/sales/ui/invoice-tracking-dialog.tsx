@@ -14,6 +14,8 @@ import { fmtDate } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
 import { cn } from "@/lib/utils";
 import { getInvoiceTrackingAction, updateInvoiceTrackingAction } from "../actions";
+import { PAYMENT_METHODS } from "../schemas";
+import { PaymentDialog } from "./invoice-dialogs";
 
 type Tracking = Extract<Awaited<ReturnType<typeof getInvoiceTrackingAction>>, { ok: true }>["data"];
 interface LineDraft { key: number; id: string; netAmount: number; description: string; unit: string; orderedQty: string; quantity: string; unitPrice: string; fromOrder: boolean }
@@ -28,7 +30,11 @@ let seq = 0;
  * Sur une facture reprise du registre FNE (une seule ligne « Facture FNE n° … »), le détail réel se saisit ligne par ligne,
  * à total HT inchangé.
  */
-export function InvoiceTrackingActions({ invoiceId, number, canEdit }: { invoiceId: string; number: string; canEdit: boolean }) {
+export function InvoiceTrackingActions({ invoiceId, number, canEdit, payment }: {
+  invoiceId: string; number: string; canEdit: boolean;
+  /** Bouton « Encaisser » (facture non soldée, droit d'enregistrer un paiement). */
+  payment?: { balance: number; currency: string; willValidate: boolean; accounts: { id: string; name: string }[] };
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, startLoad] = useTransition();
@@ -73,6 +79,7 @@ export function InvoiceTrackingActions({ invoiceId, number, canEdit }: { invoice
   const cell = "h-9 px-2 text-sm";
   return (
     <div className="flex items-center justify-end gap-1 print:hidden">
+      {payment && <PaymentDialog compact label={number} invoiceId={invoiceId} balance={payment.balance} currency={payment.currency} willValidate={payment.willValidate} accounts={payment.accounts} />}
       {canEdit && (
         <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) load(); }}>
           <DialogTrigger asChild>
@@ -126,6 +133,31 @@ export function InvoiceTrackingActions({ invoiceId, number, canEdit }: { invoice
                   <p>TVA (inchangée) : <span className="tabular">{money(data.taxTotal)}</span></p>
                   <p>TTC (inchangé) : <span className="tabular">{money(data.total)}</span></p>
                   {gap !== 0 && <p role="status" className="text-destructive sm:col-span-3">Écart de {money(Math.abs(gap))} {gap > 0 ? "en trop" : "manquant"} par rapport au total HT de la facture ({money(data.net)}).</p>}
+                </section>
+
+                <section className="grid gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Paiements</h3>
+                    <span className="text-xs text-muted-foreground">
+                      {data.dueDate ? <>Échéance {fmtDate(data.dueDate)} · </> : null}Encaissé {money(data.paid)}{data.credited > 0 ? <> · Avoirs {money(data.credited)}</> : null} · <strong className={cn(data.balance > 0 && "text-foreground")}>Reste {money(data.balance)}</strong>
+                    </span>
+                  </div>
+                  {data.payments.length === 0
+                    ? <p className="text-sm text-muted-foreground">Aucun paiement reçu pour cette facture.</p>
+                    : (
+                      <ul className="divide-y rounded-lg border text-sm">
+                        {data.payments.map((p) => (
+                          <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
+                            <span className="w-28 tabular">{fmtDate(p.date)}</span>
+                            <span className="min-w-24">{PAYMENT_METHODS.find((m) => m.value === p.method)?.label ?? p.method}</span>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.reference || "—"}{p.number ? ` · ${p.number}` : ""}</span>
+                            {p.status === "PENDING" && <span className="rounded bg-warning/15 px-1.5 py-0.5 text-xs text-warning">À valider</span>}
+                            <span className="ml-auto font-medium tabular">{money(p.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  <p className="text-xs text-muted-foreground">Les paiements s&apos;enregistrent avec le bouton « Encaisser » de la ligne ou depuis la fiche de la facture.</p>
                 </section>
 
                 <p className="flex gap-2 text-xs text-muted-foreground">

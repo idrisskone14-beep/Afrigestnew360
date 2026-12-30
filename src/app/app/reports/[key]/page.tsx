@@ -13,6 +13,10 @@ import { PRINT_ONLY_CLASS } from "@/lib/print";
 import { Pagination } from "@/components/app/pagination";
 import { PAGE_SIZE, buildQuery, pageSizeOf, param, parseListParams, type SearchParams } from "@/lib/list-params";
 import { InvoiceTrackingActions } from "@/modules/sales/ui/invoice-tracking-dialog";
+import { StatusBadge } from "@/components/app/status-badge";
+import { fmtDate } from "@/lib/format";
+import { formatMoney } from "@/lib/reference-data";
+import type { ExportTable } from "@/core/export/table";
 import { REPORT_BY_KEY } from "@/modules/reports/catalog";
 import { FILTER_PARAMS, isoDay } from "@/modules/reports/filters";
 import { buildReport, canRunReport, filterOptions } from "@/modules/reports/service";
@@ -51,6 +55,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const page = Math.min(lp.page, pages);
   const shown = { ...t, rows: t.rows.slice(units[(page - 1) * size] ?? 0, units[page * size] ?? t.rows.length) };
   const canEditTracking = tracking && ctx.can("finance.invoice.update");
+  const canPay = tracking && ctx.can("finance.payment.create");
+  const accounts = canPay && ctx.hasModule("finance") && ctx.can("finance.account.read")
+    ? await ctx.db.financeAccount.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, name: true }, orderBy: [{ type: "asc" }, { name: "asc" }] })
+    : [];
 
   return (
     <>
@@ -95,7 +103,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <div className="space-y-6">
         {t.filters && t.filters.length > 0 && <p className="text-sm text-muted-foreground print:hidden">{t.filters.map(([k, v]) => `${k} : ${v}`).join(" · ")}</p>}
         {result.summary.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
             {result.summary.map((s) => <Card key={s.label} className="p-4"><p className="text-xs text-muted-foreground">{s.label}</p><p className="mt-1 truncate text-xl font-semibold tracking-tight tabular">{s.value}</p></Card>)}
           </div>
         )}
@@ -104,14 +112,35 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <ReportTable
           table={shown}
           totalsLabel={pages > 1 ? "Total général" : "Total"}
+          lead={tracking ? { label: "Paiement", render: (r) => <PaymentState row={r} currency={ctx.company.currency} /> } : undefined}
           group={tracking ? { key: "number", columns: ["number", "customer", "globalRef", "orderRef", "issueDate", "receivedDate", "period", "status"] } : undefined}
           rowAction={tracking ? (r) => typeof r._invoiceId === "string" ? (
-            <InvoiceTrackingActions canEdit={canEditTracking} invoiceId={r._invoiceId} number={String(r.number ?? "")} />
+            <InvoiceTrackingActions
+              canEdit={canEditTracking} invoiceId={r._invoiceId} number={String(r.number ?? "")}
+              payment={canPay && r._open === true && typeof r._balance === "number" && r._balance > 0 ? { balance: r._balance, currency: ctx.company.currency, willValidate: ctx.can("finance.payment.validate"), accounts } : undefined}
+            />
           ) : null : undefined}
         />
         <div className="print:hidden"><Pagination total={units.length} page={page} pageSize={PAGE_SIZE} defaultSize={REPORT_PAGE_SIZE} basePath={`/app/reports/${key}`} searchParams={sp} /></div>
         <p className="text-xs text-muted-foreground print:hidden">Données de l&apos;entreprise active, selon vos droits d&apos;accès. Les exports (Excel, CSV, PDF) reprennent tout le rapport, toutes pages confondues.</p>
       </div>
     </>
+  );
+}
+
+/** État de paiement d'une facture, visible sans faire défiler le tableau : statut, retard, reste à payer ou date du dernier paiement. */
+function PaymentState({ row, currency }: { row: ExportTable["rows"][number]; currency: string }) {
+  const status = String(row.status ?? "");
+  const tone = status === "Payée" ? "success" : status === "Échue" ? "danger" : status === "Payée en partie" ? "warning" : "neutral";
+  const balance = typeof row.balance === "number" ? row.balance : 0;
+  const last = row.lastPayment instanceof Date ? row.lastPayment : null;
+  return (
+    <div className="grid justify-items-start gap-0.5">
+      <StatusBadge tone={tone}>{status}{typeof row.lateDays === "number" && row.lateDays > 0 ? ` · ${row.lateDays} j` : ""}</StatusBadge>
+      <span className="whitespace-nowrap text-xs text-muted-foreground">
+        {balance > 0 ? <>Reste <span className="tabular text-foreground">{formatMoney(balance, currency)}</span></> : last ? <>Payée le {fmtDate(last)}</> : null}
+        {typeof row.pending === "number" && row.pending > 0 ? <> · {formatMoney(row.pending, currency)} à valider</> : null}
+      </span>
+    </div>
   );
 }

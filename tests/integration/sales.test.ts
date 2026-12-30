@@ -417,11 +417,23 @@ describe("suivi des factures clients (par bon de commande du client)", () => {
     expect((r.table.rows[0]!.receivedDate as Date).toISOString().slice(0, 10)).toBe("2025-11-14");
     expect(r.table.rows[1]).toMatchObject({ number: i2.number, delivered: 100, remaining: 371.94, status: "En attente de paiement", paid: 0, balance: 1475000 });
     expect(r.table.totals).toMatchObject({ ht: 1600750, ttc: 1888885, paid: 100000, balance: 1788885 });
+    // visibilité des paiements : échéance, retard, dernier paiement, mode et référence, « dont échu »
+    expect((r.table.rows[0]!.dueDate as Date).toISOString().slice(0, 10)).toBe("2025-11-30");
+    expect(r.table.rows[0]).toMatchObject({ payCount: 1, payMethod: "Virement" });
+    expect(r.table.rows[0]!.lateDays as number).toBeGreaterThan(300);
+    expect((r.table.rows[0]!.lastPayment as Date).toISOString().slice(0, 10)).toBe(today());
+    expect(r.table.rows[1]).toMatchObject({ payCount: null, payMethod: "", lateDays: null, _balance: 1475000, _open: true });
+    expect(r.summary.find((x) => x.label.startsWith("Dont échu"))!.value.replace(/\D/g, "")).toBe("313885");
+    expect(r.table.columns.map((c) => c.key)).toEqual(expect.arrayContaining(["dueDate", "lateDays", "lastPayment", "payMethod", "payRef"]));
+    expect((await report({ vue: "echues" })).table.rows.map((x) => x.number)).toEqual([i1.number]);
+    expect((await report({ vue: "soldees" })).table.rows).toHaveLength(0);
 
     // la 2e facture seule (période) garde le restant cumulé ; « non soldées » écarte les factures payées ; recherche par n° de BC client
     expect((await report({ du: today(), au: today() })).table.rows.map((x) => x.remaining)).toEqual([371.94]);
     await payments.recordPayment(s.ctx, { invoiceId: i1.id, amount: 313885, method: "BANK_TRANSFER", date: today() } as never);
     expect((await report({ vue: "non-soldees" })).table.rows.map((x) => x.number)).toEqual([i2.number]);
+    expect((await report({ vue: "soldees" })).table.rows.map((x) => x.number)).toEqual([i1.number]);
+    expect((await invoices.getInvoiceTracking(s.ctx, i1.id))).toMatchObject({ paid: 413885, balance: 0, payments: [{ amount: 100000, method: "BANK_TRANSFER" }, { amount: 313885 }] });
     expect((await report({})).table.rows.find((x) => x.number === i1.number)).toMatchObject({ customer: "SIBM", status: "Payée", balance: 0 });
     expect((await invoices.listInvoices(s.ctx, { q: "0249", skip: 0, take: 10 })).total).toBe(2);
     expect((await orders.listOrders(s.ctx, { q: "BCF2025-07", skip: 0, take: 10 })).rows.map((x) => x.id)).toEqual([o.id]);
