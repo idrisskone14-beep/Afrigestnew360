@@ -179,7 +179,7 @@ export async function createInvoiceFromOrder(ctx: Ctx, orderId: string, opts: { 
     const ded = await deductionFor(tx, ctx.company.id, { orderId: order.id, quoteId: order.quoteId }, order.currency, sum((x) => x.total), lines.length);
     const created = await tx.invoice.create({
       data: {
-        companyId: ctx.company.id, customerId: order.customerId, orderId: order.id, quoteId: order.quoteId, customerOrderRef: order.customerRef, status: "DRAFT", issueDate: issue, dueDate: new Date(issue.getTime() + order.customer.paymentTermsDays * DAY), currency: order.currency,
+        companyId: ctx.company.id, customerId: order.customerId, orderId: order.id, quoteId: order.quoteId, customerOrderRef: order.customerRef, customerGlobalRef: order.customerGlobalRef, status: "DRAFT", issueDate: issue, dueDate: new Date(issue.getTime() + order.customer.paymentTermsDays * DAY), currency: order.currency,
         subtotal: sum((x) => x.gross).plus(ded?.gross ?? 0).toString(), discountTotal: sum((x) => x.discount).toString(), taxTotal: sum((x) => x.taxAmount).plus(ded?.tax ?? 0).toString(), total: sum((x) => x.total).plus(ded?.total ?? 0).toString(), notes: order.notes, createdById: ctx.user.id,
         lines: { create: [...lines.map(({ gross: _g, discount: _d, ...rest }) => rest), ...(ded?.lines ?? [])] },
       },
@@ -259,21 +259,130 @@ export async function issueInvoice(ctx: Ctx, input: z.output<typeof issueInvoice
 }
 
 /**
- * Suivi d'une facture émise : n° de BC du client, date de réception (dépôt chez le client) et période facturée.
- * Ces informations n'entrent ni dans les montants ni dans la certification FNE : elles restent modifiables après émission.
+ * Suivi d'une facture émise, modifiable depuis le rapport « Suivi des factures » :
+ *  - toujours : n° de BC client et global, date de réception, période facturée, désignation, unité et quantité commandée des lignes ;
+ *  - sur une facture REPRISE (registre FNE, soldes d'ouverture : ni écriture comptable ni mouvement de stock) : le détail des
+ *    lignes (quantités, prix, lignes ajoutées ou retirées), à condition que le total HT reste celui de la facture certifiée.
+ *    La TVA et le TTC de la facture ne changent jamais.
+ * Le client, le numéro, la date d'émission et les montants certifiés ne se modifient pas.
  */
-export async function updateInvoiceTracking(ctx: Ctx, input: z.output<typeof invoiceTrackingSchema>) {
-  const inv = await ctx.db.invoice.findFirst({ where: { id: input.id }, select: { id: true, number: true, status: true, issueDate: true, customerOrderRef: true, receivedDate: true, servicePeriod: true } });
+async function trackingState(ctx: Ctx, id: string) {
+  const inv = await ctx.db.invoice.findFirst({
+    where: { id },
+    select: {
+      id: true, number: true, status: true, issueDate: true, currency: true, importSource: true, customerOrderRef: true, customerGlobalRef: true, receivedDate: true, servicePeriod: true,
+      subtotal: true, discountTotal: true, taxTotal: true, total: true, customer: { select: { name: true } }, order: { select: { customerRef: true, customerGlobalRef: true } },
+      lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, productId: true, description: true, unit: true, quantity: true, orderedQty: true, unitPrice: true, discountPct: true, taxRate: true, netAmount: true } },
+    },
+  });
   if (!inv) throw notFound("Facture");
+  const orderLines = inv.lines.some((l) => l.orderLineId)
+    ? await ctx.db.orderLine.findMany({ where: { id: { in: inv.lines.map((l) => l.orderLineId).filter((x): x is string => Boolean(x)) } }, select: { id: true, quantity: true } })
+    : [];
+  const credited = await ctx.db.creditNoteLine.count({ where: { invoiceLineId: { in: inv.lines.map((l) => l.id) } } });
+  const rates = new Set(inv.lines.map((l) => d(l.taxRate).toString()));
+  const lockedReason = inv.status === "CANCELLED" ? "Facture annulée."
+    : !inv.importSource ? "Facture émise depuis Global Gest : ses quantités et ses prix sont comptabilisés. Pour les corriger, émettez un avoir."
+    : credited > 0 ? "Un avoir porte sur les lignes de cette facture : leurs quantités et prix ne se modifient plus."
+    : inv.lines.some((l) => l.orderLineId || l.productId || !d(l.discountPct).isZero()) || rates.size > 1 ? "Les lignes de cette facture sont reliées à une commande, à des articles ou à plusieurs taux de TVA : seules les désignations se corrigent."
+    : null;
+  return { inv, orderQty: new Map(orderLines.map((o) => [o.id, o.quantity])), lockedReason };
+}
+
+/** Données de la fenêtre « Modifier la facture » du rapport de suivi. */
+export async function getInvoiceTracking(ctx: Ctx, id: string) {
+  const { inv, orderQty, lockedReason } = await trackingState(ctx, id);
+  const day = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : "");
+  return {
+    id: inv.id, number: inv.number ?? "", customer: inv.customer.name, issueDate: day(inv.issueDate), currency: inv.currency, status: inv.status,
+    customerOrderRef: inv.customerOrderRef ?? inv.order?.customerRef ?? "", customerGlobalRef: inv.customerGlobalRef ?? inv.order?.customerGlobalRef ?? "",
+    receivedDate: day(inv.receivedDate), servicePeriod: inv.servicePeriod ?? "",
+    net: d(inv.subtotal).minus(inv.discountTotal).toNumber(), taxTotal: d(inv.taxTotal).toNumber(), total: d(inv.total).toNumber(),
+    amountsEditable: lockedReason === null, lockedReason,
+    lines: inv.lines.map((l) => ({
+      id: l.id, description: l.description, unit: l.unit, quantity: d(l.quantity).toNumber(), unitPrice: d(l.unitPrice).toNumber(), netAmount: d(l.netAmount).toNumber(),
+      // quantité commandée : celle de la ligne de commande quand la facture en vient (non modifiable ici), sinon celle saisie
+      orderedQty: l.orderLineId ? (orderQty.has(l.orderLineId) ? d(orderQty.get(l.orderLineId)!).toNumber() : null) : l.orderedQty === null ? null : d(l.orderedQty).toNumber(),
+      fromOrder: Boolean(l.orderLineId),
+    })),
+  };
+}
+
+export async function updateInvoiceTracking(ctx: Ctx, input: z.output<typeof invoiceTrackingSchema>) {
+  const { inv, lockedReason } = await trackingState(ctx, input.id);
   if (inv.status === "CANCELLED") throw businessRule("Facture annulée : son suivi n'est plus modifiable.");
-  const data = { customerOrderRef: blank(input.customerOrderRef), receivedDate: parseDate(input.receivedDate), servicePeriod: blank(input.servicePeriod) };
   const day = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : null);
+  // champ absent = inchangé ; champ vide = effacé
+  const keep = <T,>(v: string | undefined, cur: T, parse: (x: string) => T) => (v === undefined ? cur : parse(v));
+  const data = {
+    customerOrderRef: keep(input.customerOrderRef, inv.customerOrderRef, blank), customerGlobalRef: keep(input.customerGlobalRef, inv.customerGlobalRef, blank),
+    receivedDate: keep(input.receivedDate, inv.receivedDate, parseDate), servicePeriod: keep(input.servicePeriod, inv.servicePeriod, blank),
+  };
   if (data.receivedDate && inv.issueDate && day(data.receivedDate)! < day(inv.issueDate)!) throw businessRule("La date de réception ne peut pas précéder la date d'émission de la facture.");
-  const before = { customerOrderRef: inv.customerOrderRef, receivedDate: day(inv.receivedDate), servicePeriod: inv.servicePeriod };
-  const after = { customerOrderRef: data.customerOrderRef, receivedDate: day(data.receivedDate), servicePeriod: data.servicePeriod };
-  if (JSON.stringify(before) === JSON.stringify(after)) return;
-  await ctx.db.invoice.update({ where: { id: inv.id }, data });
-  await audit(ctx, { action: "invoice.tracking.update", resource: "Invoice", resourceId: inv.id, summary: `${ctx.user.name} a modifié le suivi de la facture ${inv.number ?? "brouillon"}.`, before, after });
+  const qtyOf = (v: number | "" | null | undefined) => (v === "" || v === null || v === undefined ? null : d(v));
+  const sameNum = (a: Decimal | null, b: Decimal | null) => (a === null || b === null ? a === b : a.eq(b));
+
+  type LineOp = { kind: "update"; id: string; description: string; unit: string; orderedQty: Decimal | null } | { kind: "replace"; rows: { description: string; unit: string; orderedQty: Decimal | null; quantity: Decimal; unitPrice: Decimal; net: Decimal; tax: Decimal }[] };
+  let op: LineOp[] = [];
+  if (input.lines) {
+    const byId = new Map(inv.lines.map((l) => [l.id, l]));
+    const unchangedAmounts = input.lines.length === inv.lines.length && input.lines.every((l) => {
+      const cur = l.id ? byId.get(l.id) : undefined;
+      return cur && d(cur.quantity).eq(l.quantity) && d(cur.unitPrice).eq(l.unitPrice);
+    });
+    if (unchangedAmounts) {
+      op = input.lines.map((l) => {
+        const cur = byId.get(l.id!)!;
+        return { kind: "update" as const, id: cur.id, description: l.description, unit: l.unit || cur.unit, orderedQty: cur.orderLineId ? (cur.orderedQty === null ? null : d(cur.orderedQty)) : qtyOf(l.orderedQty) };
+      }).filter((u) => { const cur = byId.get(u.id)!; return u.description !== cur.description || u.unit !== cur.unit || !sameNum(u.orderedQty, cur.orderedQty === null ? null : d(cur.orderedQty)); });
+    } else {
+      if (lockedReason) throw businessRule(lockedReason);
+      const rate = d(inv.lines[0]?.taxRate ?? 0);
+      const rows = input.lines.map((l) => {
+        const a = computeLine({ quantity: l.quantity, unitPrice: l.unitPrice, discountPct: 0, taxRate: rate }, inv.currency);
+        return { description: l.description, unit: l.unit || "unité", orderedQty: qtyOf(l.orderedQty), quantity: d(l.quantity), unitPrice: d(l.unitPrice), net: a.net, tax: a.tax };
+      });
+      const certifiedNet = d(inv.subtotal).minus(inv.discountTotal);
+      const net = rows.reduce((acc, r) => acc.plus(r.net), d(0));
+      if (!net.eq(certifiedNet)) {
+        throw businessRule(`Le total HT des lignes (${formatMoney(net.toNumber(), inv.currency)}) doit rester égal au total HT de la facture certifiée (${formatMoney(certifiedNet.toNumber(), inv.currency)}).`);
+      }
+      // la TVA certifiée ne bouge pas : l'écart d'arrondi éventuel est porté par la ligne la plus importante
+      const gap = d(inv.taxTotal).minus(rows.reduce((acc, r) => acc.plus(r.tax), d(0)));
+      if (!gap.isZero()) { const big = rows.reduce((m, r, i) => (r.net.gt(rows[m]!.net) ? i : m), 0); rows[big]!.tax = rows[big]!.tax.plus(gap); }
+      op = [{ kind: "replace", rows }];
+    }
+  }
+
+  const before = { customerOrderRef: inv.customerOrderRef, customerGlobalRef: inv.customerGlobalRef, receivedDate: day(inv.receivedDate), servicePeriod: inv.servicePeriod };
+  const after = { customerOrderRef: data.customerOrderRef, customerGlobalRef: data.customerGlobalRef, receivedDate: day(data.receivedDate), servicePeriod: data.servicePeriod };
+  const headerChanged = JSON.stringify(before) !== JSON.stringify(after);
+  if (!headerChanged && op.length === 0) return;
+
+  await ctx.tx(async (tx) => {
+    if (headerChanged) await tx.invoice.update({ where: { id: inv.id }, data });
+    for (const o of op) {
+      if (o.kind === "update") {
+        await tx.invoiceLine.update({ where: { id: o.id }, data: { description: o.description, unit: o.unit, orderedQty: o.orderedQty?.toString() ?? null } });
+      } else {
+        const rate = d(inv.lines[0]?.taxRate ?? 0).toString();
+        await tx.invoiceLine.deleteMany({ where: { invoiceId: inv.id } });
+        await tx.invoiceLine.createMany({
+          data: o.rows.map((r, i) => ({
+            companyId: ctx.company.id, invoiceId: inv.id, position: i, description: r.description, unit: r.unit, quantity: r.quantity.toString(), orderedQty: r.orderedQty?.toString() ?? null,
+            unitPrice: r.unitPrice.toString(), discountPct: "0", taxRate: rate, netAmount: r.net.toString(), taxAmount: r.tax.toString(), total: r.net.plus(r.tax).toString(),
+          })),
+        });
+      }
+    }
+  });
+  const replaced = op.find((o) => o.kind === "replace");
+  await audit(ctx, {
+    action: "invoice.tracking.update", resource: "Invoice", resourceId: inv.id,
+    summary: `${ctx.user.name} a modifié le suivi de la facture ${inv.number ?? "brouillon"}${replaced ? ` (détail en ${replaced.rows.length} ligne${replaced.rows.length > 1 ? "s" : ""})` : ""}.`,
+    before: { ...before, lines: input.lines ? inv.lines.map((l) => ({ description: l.description, quantity: d(l.quantity).toNumber(), unitPrice: d(l.unitPrice).toNumber() })) : undefined },
+    after: { ...after, lines: replaced ? replaced.rows.map((r) => ({ description: r.description, quantity: r.quantity.toNumber(), unitPrice: r.unitPrice.toNumber() })) : op.length ? op.map((o) => o.kind === "update" ? { description: o.description } : null) : undefined },
+  });
 }
 
 export async function cancelInvoice(ctx: Ctx, id: string) {

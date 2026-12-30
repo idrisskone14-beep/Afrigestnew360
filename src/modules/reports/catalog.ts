@@ -259,9 +259,9 @@ const invoiceTracking: ReportDef = {
       where: { status: { in: f.view === "non-soldees" ? [...open] : [...open, "PAID"] }, issueDate: dateRange(f), customerId: f.customerId, projectId: f.projectId, branchId: f.branchId },
       orderBy: [{ issueDate: "asc" }, { number: "asc" }], take: REPORT_MAX_ROWS + 1,
       select: {
-        id: true, number: true, customerOrderRef: true, issueDate: true, receivedDate: true, servicePeriod: true, dueDate: true, status: true, total: true, amountPaid: true, creditedAmount: true,
+        id: true, number: true, customerOrderRef: true, customerGlobalRef: true, issueDate: true, receivedDate: true, servicePeriod: true, dueDate: true, status: true, total: true, amountPaid: true, creditedAmount: true,
         customer: { select: { name: true } }, order: { select: { customerRef: true, customerGlobalRef: true } },
-        lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, description: true, unit: true, quantity: true, unitPrice: true, netAmount: true, taxAmount: true, total: true } },
+        lines: { orderBy: { position: "asc" }, select: { id: true, orderLineId: true, description: true, unit: true, quantity: true, orderedQty: true, unitPrice: true, netAmount: true, taxAmount: true, total: true } },
       },
     });
     let truncated = list.length > REPORT_MAX_ROWS;
@@ -287,14 +287,16 @@ const invoiceTracking: ReportDef = {
       inv.lines.forEach((l, i) => {
         const o = l.orderLineId ? ol.get(l.orderLineId) : undefined;
         rows.push({
-          number: inv.number ?? "", customer: inv.customer.name, globalRef: o?.order.customerGlobalRef ?? inv.order?.customerGlobalRef ?? "", orderRef: inv.customerOrderRef ?? o?.order.customerRef ?? inv.order?.customerRef ?? "",
+          number: inv.number ?? "", customer: inv.customer.name, globalRef: inv.customerGlobalRef ?? o?.order.customerGlobalRef ?? inv.order?.customerGlobalRef ?? "", orderRef: inv.customerOrderRef ?? o?.order.customerRef ?? inv.order?.customerRef ?? "",
           issueDate: inv.issueDate, receivedDate: inv.receivedDate, period: inv.servicePeriod ? fmtMonth(inv.servicePeriod) : "", description: l.description,
-          ordered: o ? num(o.quantity) : null, delivered: d(l.quantity).toNumber(), remaining: o ? d(o.quantity).minus(cumul.get(l.id) ?? l.quantity).toNumber() : null,
+          // quantité commandée : ligne de commande reliée, sinon celle saisie dans le suivi (factures reprises ou sans commande)
+          ordered: o ? num(o.quantity) : l.orderedQty !== null ? d(l.orderedQty).toNumber() : null, delivered: d(l.quantity).toNumber(),
+          remaining: o ? d(o.quantity).minus(cumul.get(l.id) ?? l.quantity).toNumber() : l.orderedQty !== null ? d(l.orderedQty).minus(l.quantity).toNumber() : null,
           unit: l.unit, unitPrice: num(l.unitPrice), ht: num(l.netAmount), tva: num(l.taxAmount), ttc: num(l.total),
           status: overdue ? "Échue" : INVOICE_STATUS[inv.status] ?? inv.status,
           paid: i === 0 ? num(inv.amountPaid) : null, credited: i === 0 ? num(inv.creditedAmount) : null, balance: i === 0 ? num(balanceOf(inv)) : null,
           // champs techniques (hors colonnes, donc hors exports) : modification du suivi depuis l'écran du rapport
-          ...(i === 0 ? { _invoiceId: inv.id, _ref: inv.customerOrderRef ?? "", _received: inv.receivedDate ? inv.receivedDate.toISOString().slice(0, 10) : "", _period: inv.servicePeriod ?? "" } : {}),
+          ...(i === 0 ? { _invoiceId: inv.id } : {}),
         });
       });
     }

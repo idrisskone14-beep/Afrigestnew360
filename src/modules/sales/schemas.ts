@@ -64,7 +64,22 @@ export const invoiceSchema = z.object({
 export type InvoiceInput = z.input<typeof invoiceSchema>;
 export const updateInvoiceSchema = invoiceSchema.extend({ id: uuid });
 /** Informations de suivi d'une facture déjà émise (rapport « Suivi des factures ») : ni montant, ni client, ni date d'émission. */
-export const invoiceTrackingSchema = invoiceSchema.pick({ customerOrderRef: true, receivedDate: true, servicePeriod: true }).extend({ id: uuid });
+export const invoiceTrackingSchema = invoiceSchema.pick({ customerOrderRef: true, receivedDate: true, servicePeriod: true }).extend({
+  id: uuid,
+  customerGlobalRef: text(60),
+  /**
+   * Détail des lignes (facultatif). Désignation, unité et quantité commandée se corrigent toujours ; quantités et prix ne se
+   * changent que sur une facture reprise (registre FNE, soldes d'ouverture), à total HT inchangé.
+   */
+  lines: z.array(z.object({
+    id: emptyOr(uuid).optional(),
+    description: z.string().trim().min(1, "Désignation requise").max(500),
+    unit: z.string().trim().max(20).optional().or(z.literal("")),
+    orderedQty: z.union([z.literal(""), z.null(), z.coerce.number().min(0).max(1e9)]).optional(),
+    quantity: z.coerce.number().min(0).max(1e9),
+    unitPrice: z.coerce.number().min(0).max(1e12),
+  })).min(1).max(200).optional(),
+});
 export const issueInvoiceSchema = z.object({
   id: uuid, installments: z.coerce.number().int().min(1).max(24).default(1), allowOverLimit: z.boolean().default(false),
   // certification FNE à l'émission (si activée) : type de client et mode de paiement déclarés à la DGI
