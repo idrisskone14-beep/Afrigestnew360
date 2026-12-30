@@ -13,6 +13,8 @@ import { PRINT_ONLY_CLASS } from "@/lib/print";
 import { Pagination } from "@/components/app/pagination";
 import { PAGE_SIZE, buildQuery, pageSizeOf, param, parseListParams, type SearchParams } from "@/lib/list-params";
 import { InvoiceTrackingActions } from "@/modules/sales/ui/invoice-tracking-dialog";
+import { MarkPaidButton } from "@/modules/sales/ui/mark-paid-dialog";
+import { ListScope, RowBox, SelectAllBox, SelectionBar } from "@/components/app/data-list";
 import { StatusBadge } from "@/components/app/status-badge";
 import { fmtDate } from "@/lib/format";
 import { formatMoney } from "@/lib/reference-data";
@@ -59,6 +61,28 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const accounts = canPay && ctx.hasModule("finance") && ctx.can("finance.account.read")
     ? await ctx.db.financeAccount.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, name: true }, orderBy: [{ type: "asc" }, { name: "asc" }] })
     : [];
+
+  const tableBlock = (
+    <>
+        <ReportTable
+          table={shown}
+          totalsLabel={pages > 1 ? "Total général" : "Total"}
+          lead={tracking ? { label: "Paiement", render: (r) => <PaymentState row={r} currency={ctx.company.currency} /> } : undefined}
+          group={tracking ? { key: "number", columns: ["number", "customer", "globalRef", "orderRef", "issueDate", "receivedDate", "period", "status"] } : undefined}
+          actionsHeader={canPay ? <span className="flex justify-start pl-1"><SelectAllBox /></span> : undefined}
+          rowAction={tracking ? (r) => typeof r._invoiceId === "string" ? (
+            <div className="flex items-center gap-1">
+            {canPay && <span className="grid w-6 place-items-center">{r._open === true && typeof r._balance === "number" && r._balance > 0 ? <RowBox id={r._invoiceId} label={`la facture ${String(r.number ?? "")}`} /> : null}</span>}
+            <InvoiceTrackingActions
+              canEdit={canEditTracking} invoiceId={r._invoiceId} number={String(r.number ?? "")}
+              payment={canPay && r._open === true && typeof r._balance === "number" && r._balance > 0 ? { balance: r._balance, currency: ctx.company.currency, willValidate: ctx.can("finance.payment.validate"), accounts } : undefined}
+            />
+            </div>
+          ) : null : undefined}
+        />
+        <div className="print:hidden"><Pagination total={units.length} page={page} pageSize={PAGE_SIZE} defaultSize={REPORT_PAGE_SIZE} basePath={`/app/reports/${key}`} searchParams={sp} /></div>
+    </>
+  );
 
   return (
     <>
@@ -109,19 +133,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         )}
         {result.chart && result.chart.data.some((d) => d.value !== 0) && <Card className="p-4 print:break-inside-avoid"><BarsChart data={result.chart.data} currency={ctx.company.currency} seriesLabel={result.chart.seriesLabel} /></Card>}
         {result.truncated && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">Résultat tronqué à 5 000 lignes : affinez les filtres (période, client…) pour obtenir le détail complet.</p>}
-        <ReportTable
-          table={shown}
-          totalsLabel={pages > 1 ? "Total général" : "Total"}
-          lead={tracking ? { label: "Paiement", render: (r) => <PaymentState row={r} currency={ctx.company.currency} /> } : undefined}
-          group={tracking ? { key: "number", columns: ["number", "customer", "globalRef", "orderRef", "issueDate", "receivedDate", "period", "status"] } : undefined}
-          rowAction={tracking ? (r) => typeof r._invoiceId === "string" ? (
-            <InvoiceTrackingActions
-              canEdit={canEditTracking} invoiceId={r._invoiceId} number={String(r.number ?? "")}
-              payment={canPay && r._open === true && typeof r._balance === "number" && r._balance > 0 ? { balance: r._balance, currency: ctx.company.currency, willValidate: ctx.can("finance.payment.validate"), accounts } : undefined}
-            />
-          ) : null : undefined}
-        />
-        <div className="print:hidden"><Pagination total={units.length} page={page} pageSize={PAGE_SIZE} defaultSize={REPORT_PAGE_SIZE} basePath={`/app/reports/${key}`} searchParams={sp} /></div>
+        {tracking ? (
+          <ListScope filename="suivi-factures">
+            <SelectionBar>{canPay && <MarkPaidButton currency={ctx.company.currency} willValidate={ctx.can("finance.payment.validate")} accounts={accounts} />}</SelectionBar>
+            {tableBlock}
+          </ListScope>
+        ) : tableBlock}
         <p className="text-xs text-muted-foreground print:hidden">Données de l&apos;entreprise active, selon vos droits d&apos;accès. Les exports (Excel, CSV, PDF) reprennent tout le rapport, toutes pages confondues.</p>
       </div>
     </>

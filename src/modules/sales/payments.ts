@@ -13,7 +13,7 @@ import { formatMoney } from "@/lib/reference-data";
 import type { z } from "zod";
 import { applyInvoiceSettlement, invoiceBalance } from "./invoices";
 import { parseDate } from "@/core/documents/lines";
-import type { groupedPaymentSchema, paymentSchema } from "./schemas";
+import type { groupedPaymentSchema, markPaidSchema, paymentSchema } from "./schemas";
 
 type Ctx = TenantContext;
 type PaymentStatusT = "PENDING" | "VALIDATED" | "CANCELLED";
@@ -134,6 +134,43 @@ export async function recordPayment(ctx: Ctx, input: z.output<typeof paymentSche
   const payment = await ctx.tx((tx) => insertPayment(tx, ctx, inv, amount, input, null, validateNow));
   await audit(ctx, { action: "payment.create", resource: "Payment", resourceId: payment.id, summary: `${ctx.user.name} a enregistré un paiement de ${formatMoney(amount.toNumber(), inv.currency)} sur la facture ${inv.number} (${validateNow ? "validé" : "en attente de validation"}).`, after: { number: payment.number, amount: amount.toString() } });
   return { ...payment, status: validateNow ? ("VALIDATED" as const) : ("PENDING" as const) };
+}
+
+export interface MarkPaidResult { paid: number; amount: number; pending: boolean; skipped: { number: string; reason: string }[] }
+
+/**
+ * « Marquer comme payées » : chaque facture sélectionnée reçoit un paiement de son reste à payer (même date, mode et référence),
+ * enregistré exactement comme un paiement saisi à la main (reçu, trésorerie, comptabilité, validation selon les droits).
+ * Les paiements déjà en attente de validation sont déduits pour ne jamais payer deux fois. Les factures non soldables
+ * (brouillon, annulée, déjà soldée) sont ignorées et listées. Chaque facture est traitée à part : une erreur n'arrête pas les autres.
+ */
+export async function markInvoicesPaid(ctx: Ctx, input: z.output<typeof markPaidSchema>): Promise<MarkPaidResult> {
+  const ids = [...new Set(input.ids)];
+  await assertAccount(ctx, input.accountId);
+  const invoices = await ctx.db.invoice.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, number: true, status: true, currency: true, total: true, amountPaid: true, creditedAmount: true, payments: { where: { status: "PENDING" }, select: { amount: true } } },
+  });
+  const result: MarkPaidResult = { paid: 0, amount: 0, pending: !ctx.can("finance.payment.validate"), skipped: [] };
+  if (invoices.length !== ids.length) result.skipped.push({ number: `${ids.length - invoices.length} facture(s)`, reason: "introuvable(s)" });
+  for (const inv of invoices) {
+    const number = inv.number ?? "brouillon";
+    if (inv.status !== "ISSUED" && inv.status !== "PARTIALLY_PAID") { result.skipped.push({ number, reason: inv.status === "PAID" ? "déjà payée" : inv.status === "CANCELLED" ? "annulée" : "brouillon" }); continue; }
+    const pending = inv.payments.reduce((acc, p) => acc.plus(p.amount), d(0));
+    const due = roundMoney(d(inv.total).minus(inv.amountPaid).minus(inv.creditedAmount).minus(pending), inv.currency);
+    if (due.lte(0)) { result.skipped.push({ number, reason: pending.gt(0) ? "paiement déjà en attente de validation" : "rien à payer" }); continue; }
+    try {
+      await recordPayment(ctx, { invoiceId: inv.id, amount: due.toNumber(), method: input.method, date: input.date, reference: input.reference, accountId: input.accountId, notes: "Marquée payée (traitement groupé)." });
+      result.paid++;
+      result.amount += due.toNumber();
+    } catch (e) {
+      result.skipped.push({ number, reason: e instanceof Error ? e.message : "erreur" });
+    }
+  }
+  if (result.paid > 0) {
+    await audit(ctx, { action: "invoice.mark_paid", resource: "Invoice", resourceId: ids[0]!, summary: `${ctx.user.name} a marqué ${result.paid} facture${result.paid > 1 ? "s" : ""} comme payée${result.paid > 1 ? "s" : ""} (${input.date}).`, after: { paid: result.paid, skipped: result.skipped.length } });
+  }
+  return result;
 }
 
 /**

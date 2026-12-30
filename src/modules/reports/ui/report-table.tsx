@@ -3,7 +3,7 @@ import { displayCell, type ExportTable } from "@/core/export/table";
 import { cn } from "@/lib/utils";
 
 /** Tableau de rapport (mêmes valeurs et mêmes formats que les exports) ; défilement horizontal sur mobile, impression propre. */
-export function ReportTable({ table, rowAction, totalsLabel = "Total", group, lead }: {
+export function ReportTable({ table, rowAction, totalsLabel = "Total", group, lead, actionsHeader }: {
   table: ExportTable;
   /** Contenu d'une première colonne d'actions (hors exports), ligne par ligne : toujours visible, même si le tableau défile. */
   rowAction?: (row: ExportTable["rows"][number]) => React.ReactNode;
@@ -14,6 +14,8 @@ export function ReportTable({ table, rowAction, totalsLabel = "Total", group, le
   group?: { key: string; columns: string[] };
   /** Colonne d'écran (hors exports) insérée après la première colonne, ex. l'état de paiement d'une facture. */
   lead?: { label: string; render: (row: ExportTable["rows"][number]) => React.ReactNode };
+  /** En-tête de la colonne d'actions (ex. case « tout sélectionner »). */
+  actionsHeader?: React.ReactNode;
   /** Libellé de la ligne de total (« Total général » quand le tableau est découpé en pages). */
   totalsLabel?: string;
 }) {
@@ -31,7 +33,7 @@ export function ReportTable({ table, rowAction, totalsLabel = "Total", group, le
         <caption className="sr-only">{table.title}</caption>
         <thead className="bg-muted/50 text-xs text-muted-foreground">
           <tr>
-            {rowAction && <th scope="col" className="w-16 px-2 py-2 print:hidden"><span className="sr-only">Actions</span></th>}
+            {rowAction && <th scope="col" className="w-24 px-2 py-2 print:hidden">{actionsHeader ?? <span className="sr-only">Actions</span>}</th>}
             {table.columns.map((c, ci) => (
               <Fragment key={c.key}>
                 <th scope="col" className={cn("whitespace-nowrap px-3 py-2 font-medium", right(c.type) ? "text-right" : "text-left")}>{c.label}</th>

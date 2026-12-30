@@ -99,6 +99,14 @@ export const paymentSchema = z.object({
   accountId: emptyOr(uuid).optional(),
   notes: text(500),
 });
+/** « Marquer comme payées » : solde de plusieurs factures d'un coup (factures anciennes déjà réglées, reprises du registre FNE…). */
+export const markPaidSchema = z.object({
+  ids: z.array(uuid).min(1, "Sélectionnez au moins une facture").max(200, "200 factures au plus à la fois"),
+  method: paymentSchema.shape.method,
+  date: dateStr,
+  reference: text(100),
+  accountId: emptyOr(uuid).optional(),
+});
 /** Solde antérieur d'un client : dette ancienne dont on ne connaît que le montant restant dû. */
 export const openingBalanceSchema = z.object({
   customerId: uuid,
